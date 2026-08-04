@@ -7,6 +7,7 @@ import {
   Factory,
   FolderOpen,
   GraduationCap,
+  LayoutDashboard,
   LayoutGrid,
   LogOut,
   Package,
@@ -81,6 +82,33 @@ export default function AppLayout({
           className="flex-1 overflow-y-auto px-3 pb-3 space-y-4 custom-scrollbar-soft"
           aria-label="Quality record categories"
         >
+          {/* Main Dashboard Navigation Button */}
+          <div>
+            <p className="px-3 mb-1.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+              Overview
+            </p>
+            <button
+              type="button"
+              onClick={() => onSelectCategory("dashboard")}
+              className={`group w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13px] font-bold transition-all duration-200 text-left ${
+                activeCategoryId === "dashboard"
+                  ? "bg-[#1b365d] text-white shadow-sm"
+                  : "bg-white text-slate-700 border border-slate-200/80 hover:border-slate-300 hover:shadow-sm"
+              }`}
+            >
+              <span
+                className={`flex items-center justify-center w-8 h-8 rounded-lg shrink-0 transition-colors ${
+                  activeCategoryId === "dashboard"
+                    ? "bg-white/15 text-white"
+                    : "bg-slate-100 text-[#1b365d]"
+                }`}
+              >
+                <LayoutDashboard size={16} strokeWidth={2.2} />
+              </span>
+              <span className="truncate leading-snug">Dashboard Overview</span>
+            </button>
+          </div>
+
           <div>
             <p className="px-3 mb-1.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
               List of quality records
