@@ -52,3 +52,26 @@ export default function PortalPageHeader({
 
 export const PORTAL_PAGE_CLASS =
   "font-jakarta text-slate-800 p-4 sm:p-6 pb-10 max-w-[1600px] mx-auto w-full space-y-6";
+
+export const PORTAL_SECTION_TITLE_CLASS =
+  "flex items-center gap-2.5 text-sm font-extrabold text-slate-800";
+
+export function PortalSectionHeading({
+  title,
+  subtitle,
+}: {
+  title: string;
+  subtitle?: string;
+}) {
+  return (
+    <div className="border-b border-slate-200/80 pb-3">
+      <h2 className={PORTAL_SECTION_TITLE_CLASS}>
+        <span className="w-1 h-4 rounded-full bg-[#1b365d] inline-block" />
+        {title}
+      </h2>
+      {subtitle ? (
+        <p className="text-xs font-semibold text-slate-400 mt-1 ml-3.5">{subtitle}</p>
+      ) : null}
+    </div>
+  );
+}

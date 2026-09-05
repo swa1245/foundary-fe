@@ -1,30 +1,88 @@
-import { useMemo, useState } from "react";
-import { Navigate } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { Navigate, useNavigate } from "react-router-dom";
 import { FileText, FolderOpen, Loader2 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import AppLayout from "../layout/AppLayout";
 import PortalModuleCard, { PORTAL_GRID_CLASS } from "../components/PortalModuleCard";
-import PortalPageHeader, { PORTAL_PAGE_CLASS } from "../components/PortalPageHeader";
+import PortalPageHeader, {
+  PORTAL_PAGE_CLASS,
+  PortalSectionHeading,
+} from "../components/PortalPageHeader";
 import DashboardView from "../components/DashboardView";
 import FormatDetailModal from "../components/FormatDetailModal";
 import {
   QUALITY_CATEGORIES,
-  getCategoryById,
+  getCategoryRecords,
   type QualityRecord,
 } from "../data/qualityRecords";
+import { categoriesForUser } from "../utils/access";
+
+const CATEGORY_STORAGE_KEY = "foundary_active_category";
 
 export default function HomePage() {
   const { user, loading, logout } = useAuth();
-  const [activeCategoryId, setActiveCategoryId] = useState("dashboard");
+  const navigate = useNavigate();
+  const [activeCategoryId, setActiveCategoryId] = useState(() => {
+    try {
+      return sessionStorage.getItem(CATEGORY_STORAGE_KEY) || "dashboard";
+    } catch {
+      return "dashboard";
+    }
+  });
   const [selectedRecord, setSelectedRecord] = useState<{
     record: QualityRecord;
     categoryName: string;
   } | null>(null);
 
-  const category = useMemo(
-    () => getCategoryById(activeCategoryId) || QUALITY_CATEGORIES[0],
-    [activeCategoryId]
+  const visibleCategories = useMemo(
+    () => (user ? categoriesForUser(user) : QUALITY_CATEGORIES),
+    [user]
   );
+
+  const category = useMemo(
+    () =>
+      visibleCategories.find((c) => c.id === activeCategoryId) ||
+      visibleCategories[0] ||
+      QUALITY_CATEGORIES[0],
+    [activeCategoryId, visibleCategories]
+  );
+
+  const sections = category.sections;
+  const hasSections = Boolean(sections?.length);
+  const flatRecords = useMemo(() => getCategoryRecords(category), [category]);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(CATEGORY_STORAGE_KEY, activeCategoryId);
+    } catch {
+      /* ignore */
+    }
+  }, [activeCategoryId]);
+
+  useEffect(() => {
+    if (!user) return;
+    const allowed = categoriesForUser(user).some((c) => c.id === activeCategoryId);
+    if (!allowed && activeCategoryId !== "dashboard") {
+      setActiveCategoryId("dashboard");
+    }
+  }, [user, activeCategoryId]);
+
+  /** Clear old section drill-in key if present. */
+  useEffect(() => {
+    try {
+      sessionStorage.removeItem("foundary_active_section");
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  const openRecord = (record: QualityRecord, categoryName: string) => {
+    if (record.path) {
+      navigate(record.path);
+      return;
+    }
+    setSelectedRecord({ record, categoryName });
+  };
 
   if (loading) {
     return (
@@ -52,39 +110,70 @@ export default function HomePage() {
         <DashboardView
           user={user}
           onSelectCategory={(id) => setActiveCategoryId(id)}
-          onOpenRecordModal={(record, categoryName) =>
-            setSelectedRecord({ record, categoryName })
-          }
+          onOpenRecordModal={(record, categoryName) => openRecord(record, categoryName)}
         />
       ) : (
         <div className={PORTAL_PAGE_CLASS}>
           <PortalPageHeader
             icon={FolderOpen}
             title={category.name}
-            subtitle="Formats and registers under this category"
-            countLabel={`${category.records.length} module${
-              category.records.length === 1 ? "" : "s"
-            }`}
+            subtitle={
+              hasSections
+                ? "Purchase and Store formats under this category"
+                : "Formats and registers under this category"
+            }
+            countLabel={`${flatRecords.length} module${flatRecords.length === 1 ? "" : "s"}`}
           />
 
-          <section className={PORTAL_GRID_CLASS}>
-            {category.records.map((record) => (
-              <PortalModuleCard
-                key={`${category.id}-${record.refNo}-${record.srNo}`}
-                title={record.description}
-                description={`${record.refNo} · Rev ${record.revisionNo} · ${record.revDate} · Retention: ${record.retentionPeriod}`}
-                icon={FileText}
-                meta={`Sr. ${String(record.srNo).padStart(2, "0")}`}
-                actionLabel="Open format"
-                onClick={() =>
-                  setSelectedRecord({
-                    record,
-                    categoryName: category.name,
-                  })
-                }
-              />
-            ))}
-          </section>
+          {hasSections ? (
+            <div className="space-y-8">
+              {sections!.map((section) => (
+                <div key={section.id} className="space-y-4">
+                  <PortalSectionHeading
+                    title={section.name}
+                    subtitle={section.description}
+                  />
+                  {section.records.length === 0 ? (
+                    <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center">
+                      <p className="text-slate-500 font-semibold text-sm">
+                        No formats in this section yet.
+                      </p>
+                    </div>
+                  ) : (
+                    <section className={PORTAL_GRID_CLASS}>
+                      {section.records.map((record) => (
+                        <PortalModuleCard
+                          key={`${category.id}-${section.id}-${record.refNo}-${record.srNo}`}
+                          title={record.description}
+                          description={undefined}
+                          icon={FileText}
+                          meta={`Sr. ${String(record.srNo).padStart(2, "0")}`}
+                          actionLabel="Open format"
+                          onClick={() =>
+                            openRecord(record, `${category.name} · ${section.name}`)
+                          }
+                        />
+                      ))}
+                    </section>
+                  )}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <section className={PORTAL_GRID_CLASS}>
+              {category.records.map((record) => (
+                <PortalModuleCard
+                  key={`${category.id}-${record.refNo}-${record.srNo}`}
+                  title={record.description}
+                  description={undefined}
+                  icon={FileText}
+                  meta={`Sr. ${String(record.srNo).padStart(2, "0")}`}
+                  actionLabel="Open format"
+                  onClick={() => openRecord(record, category.name)}
+                />
+              ))}
+            </section>
+          )}
         </div>
       )}
 

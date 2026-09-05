@@ -5,12 +5,23 @@ export type QualityRecord = {
   revisionNo: string;
   revDate: string;
   retentionPeriod: string;
+  /** When set, Open format navigates to this in-app route instead of the stub modal. */
+  path?: string;
+};
+
+export type QualitySection = {
+  id: string;
+  name: string;
+  description?: string;
+  records: QualityRecord[];
 };
 
 export type QualityCategory = {
   id: string;
   name: string;
   records: QualityRecord[];
+  /** Optional sub-sections rendered as headings + format cards on one page (Quality portal style). */
+  sections?: QualitySection[];
 };
 
 /** LIST OF QUALITY RECORDS — UI catalog only (categories = left nav). */
@@ -26,6 +37,7 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
         revisionNo: "01",
         revDate: "01.06.2024",
         retentionPeriod: "IF REQUIRED",
+        path: "/marketing/product-realisation",
       },
       {
         srNo: 2,
@@ -34,6 +46,7 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "IF REQUIRED",
+        path: "/marketing/enquiry-contract",
       },
       {
         srNo: 3,
@@ -42,11 +55,72 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "1 YEAR",
+        path: "/marketing/customer-survey",
       },
       {
         srNo: 4,
         description: "New Enquiry Register",
         refNo: "MF/MKT/R-01",
+        revisionNo: "00",
+        revDate: "01.06.2024",
+        retentionPeriod: "IF REQUIRED",
+        path: "/marketing/new-enquiry-register",
+      },
+      {
+        srNo: 5,
+        description: "Risk Assessment",
+        refNo: "MF/DEVP/F-02",
+        revisionNo: "00",
+        revDate: "01.06.2024",
+        retentionPeriod: "IF REQUIRED",
+        path: "/marketing/risk-assessment",
+      },
+      {
+        srNo: 6,
+        description: "APQP Team",
+        refNo: "MF/DEVP/F-03",
+        revisionNo: "00",
+        revDate: "01.06.2024",
+        retentionPeriod: "IF REQUIRED",
+      },
+      {
+        srNo: 7,
+        description: "Tooling List (Pattern List)",
+        refNo: "MF/DEVP/F-04",
+        revisionNo: "00",
+        revDate: "01.06.2024",
+        retentionPeriod: "IF REQUIRED",
+        path: "/marketing/tooling-list",
+      },
+      {
+        srNo: 8,
+        description: "Requirement of Tooling, Gauges",
+        refNo: "MF/DEVP/F-05",
+        revisionNo: "00",
+        revDate: "01.06.2024",
+        retentionPeriod: "IF REQUIRED",
+      },
+      {
+        srNo: 9,
+        description: "Process & Product Quality Check Sheet",
+        refNo: "MF/DEVP/F-06",
+        revisionNo: "00",
+        revDate: "01.06.2024",
+        retentionPeriod: "IF REQUIRED",
+      },
+      {
+        srNo: 10,
+        description: "APQP Review Sheet",
+        refNo: "MF/DEVP/F-07",
+        revisionNo: "00",
+        revDate: "01.06.2024",
+        retentionPeriod: "IF REQUIRED",
+        path: "/marketing/apqp-review",
+      },
+      {
+        srNo: 11,
+        description: "Process Design Productivity",
+        refNo: "MF/DEVP/F-08",
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "IF REQUIRED",
@@ -64,6 +138,7 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "IF REQUIRED",
+        path: "/mr/document-issue-control",
       },
       {
         srNo: 2,
@@ -73,6 +148,7 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "IF REQUIRED",
+        path: "/mr/standard-issue-control",
       },
       {
         srNo: 3,
@@ -81,6 +157,7 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "1 YEAR",
+        path: "/mr/minutes-meeting-general",
       },
       {
         srNo: 4,
@@ -89,6 +166,7 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "1 YEAR",
+        path: "/mr/company-level-data",
       },
       {
         srNo: 5,
@@ -97,6 +175,7 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "WEEKLY",
+        path: "/mr/housekeeping-checksheet",
       },
       {
         srNo: 6,
@@ -105,6 +184,7 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "IF REQUIRED",
+        path: "/mr/capa-report",
       },
       {
         srNo: 7,
@@ -113,6 +193,7 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "QUARTERLY",
+        path: "/mr/ci-project-kaizen",
       },
       {
         srNo: 8,
@@ -129,6 +210,7 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "IF REQUIRED",
+        path: "/mr/amendment-register",
       },
     ],
   },
@@ -172,7 +254,7 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
   },
   {
     id: "hr-training",
-    name: "HR AND TRAINING",
+    name: "HR And Training",
     records: [
       {
         srNo: 1,
@@ -181,6 +263,7 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "6 MONTHS",
+        path: "/hr/training-need-identification",
       },
       {
         srNo: 2,
@@ -189,6 +272,7 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "MONTHLY",
+        path: "/hr/training-plan",
       },
       {
         srNo: 3,
@@ -197,6 +281,7 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "MONTHLY",
+        path: "/hr/training-record",
       },
       {
         srNo: 4,
@@ -205,12 +290,22 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "QUARTERLY",
+        path: "/hr/skill-matrix",
+      },
+      {
+        srNo: 5,
+        description: "Team Management",
+        refNo: "MF/TRG/A-01",
+        revisionNo: "00",
+        revDate: "01.06.2024",
+        retentionPeriod: "AS REQUIRED",
+        path: "/hr/team",
       },
     ],
   },
   {
     id: "quality-control",
-    name: "QUALITY CONTROL",
+    name: "Quality Control",
     records: [
       {
         srNo: 1,
@@ -219,6 +314,7 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "1 YEAR",
+        path: "/quality/calibration-plan",
       },
       {
         srNo: 2,
@@ -227,6 +323,7 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "1 YEAR",
+        path: "/quality/gi-history-card",
       },
       {
         srNo: 3,
@@ -235,6 +332,7 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "1 YEAR",
+        path: "/quality/pattern-verification-plan",
       },
       {
         srNo: 4,
@@ -243,10 +341,11 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "1 YEAR",
+        path: "/quality/pattern-verification-report",
       },
       {
         srNo: 5,
-        description: "Test Certificate (soft copy)",
+        description: "Test Certificate (Soft Copy)",
         refNo: "MF/QC/F-05",
         revisionNo: "00",
         revDate: "01.06.2024",
@@ -259,6 +358,7 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "DAILY",
+        path: "/quality/pre-dispatch-inspection",
       },
       {
         srNo: 7,
@@ -267,6 +367,7 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "DAILY",
+        path: "/quality/daily-rejection-report",
       },
       {
         srNo: 8,
@@ -275,6 +376,7 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "WEEKLY",
+        path: "/quality/rejection-analysis-report",
       },
       {
         srNo: 9,
@@ -283,6 +385,7 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "DAILY",
+        path: "/quality/priming-viscosity-report",
       },
       {
         srNo: 10,
@@ -291,6 +394,7 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "DAILY",
+        path: "/quality/core-incoming-inspection",
       },
       {
         srNo: 11,
@@ -299,6 +403,7 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "IF REQUIRED",
+        path: "/quality/process-card",
       },
       {
         srNo: 12,
@@ -315,70 +420,79 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "DAILY",
+        path: "/quality/rework-repair",
       },
       {
         srNo: 14,
-        description: "Casting Lay out Plan",
+        description: "Casting Layout Plan",
         refNo: "MF/QC/F-14",
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "1 YEAR",
+        path: "/quality/casting-layout-plan",
       },
       {
         srNo: 15,
-        description: "Casting Lay out Report",
+        description: "Casting Layout Report",
         refNo: "MF/QC/F-15",
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "1 YEAR",
+        path: "/quality/casting-layout-inspection",
       },
       {
         srNo: 16,
-        description: "Process audit Plan",
+        description: "Process Audit Plan",
         refNo: "MF/QC/F-16",
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "1 YEAR",
+        path: "/quality/process-audit-plan",
       },
       {
         srNo: 17,
-        description: "Process audit Report",
+        description: "Process Audit Report",
         refNo: "MF/QC/F-17",
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "6 MONTHS",
+        path: "/quality/process-audit-report",
       },
       {
         srNo: 18,
-        description: "Product audit Plan",
+        description: "Product Audit Plan",
         refNo: "MF/QC/F-18",
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "1 YEAR",
+        path: "/quality/product-audit-plan",
       },
       {
         srNo: 19,
-        description: "Product audit Report",
+        description: "Product Audit Report",
         refNo: "MF/QC/F-19",
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "MONTHLY",
+        path: "/quality/product-audit-report",
       },
       {
         srNo: 20,
-        description: "External lab testing plan",
+        description: "External Lab Testing Plan",
         refNo: "MF/QC/F-20",
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "1 YEAR",
+        path: "/quality/external-lab-testing-plan",
       },
       {
         srNo: 21,
-        description: "Microstructure Report & Micro piece",
+        description: "Microstructure Report & Micro Piece",
         refNo: "MF/QC/F-21",
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "DAILY",
+        path: "/quality/microstructure-report",
       },
       {
         srNo: 22,
@@ -387,14 +501,16 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "WEEKLY",
+        path: "/quality/process-validation-report",
       },
       {
         srNo: 23,
-        description: "Tensile report External",
+        description: "Tensile Report External",
         refNo: "MF/QC/F-23",
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "1 MONTHS",
+        path: "/quality/tensile-report-external",
       },
       {
         srNo: 24,
@@ -403,23 +519,26 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "DAILY",
+        path: "/quality/hardness-report",
       },
       {
         srNo: 25,
-        description: "FINAL INSPECTION REPORT",
+        description: "Final Inspection Report",
         refNo: "MF/QC/F-25",
         revisionNo: "01",
         revDate: "01.06.2024",
         retentionPeriod: "DAILY",
+        path: "/quality/final-inspection-report",
       },
       {
         srNo: 26,
         description:
-          "Incoming NC register (Separate for R/M & Machining SubCon)",
+          "Incoming NC Register (Separate For R/M & Machining SubCon)",
         refNo: "MF/QC/R-01",
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "IF REQUIRED",
+        path: "/quality/incoming-nc-register",
       },
       {
         srNo: 27,
@@ -428,20 +547,22 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "IF REQUIRED",
+        path: "/quality/customer-complaint-register",
       },
     ],
   },
   {
     id: "production",
-    name: "PRODUCTION",
+    name: "Production",
     records: [
       {
         srNo: 1,
-        description: "Heat Report / Log Sheet & spectro coin",
+        description: "Heat Report / Log Sheet & Spectro Coin",
         refNo: "MF/PROD/F-01",
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "DAILY",
+        path: "/production/heat-report",
       },
       {
         srNo: 2,
@@ -450,22 +571,25 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "DAILY",
+        path: "/production/sand-testing",
       },
       {
         srNo: 3,
-        description: "Molding Report",
+        description: "Moulding Report",
         refNo: "MF/PROD/F-03",
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "DAILY",
+        path: "/production/molding-report",
       },
       {
         srNo: 4,
-        description: "Sand Mixer Set up Report",
+        description: "Sand Mixer Setup Report",
         refNo: "MF/PROD/F-04",
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "WEEKLY",
+        path: "/production/sand-mixer-setup",
       },
       {
         srNo: 5,
@@ -474,68 +598,160 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "MONTHLY",
+        path: "/production/furnace-lining",
       },
       {
         srNo: 6,
-        description: "SG TREATMENT LADDLE LINING HISTORY CARD",
+        description: "SG Treatment Ladle Lining History Card",
         refNo: "MF/PROD/F-06",
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "WEEKLY",
+        path: "/production/sg-ladle-lining",
       },
       {
         srNo: 7,
-        description: "DAILY CHECK SHEET FOR PRODUCTION PATTERN",
+        description: "Daily Check Sheet For Production Pattern",
         refNo: "MF/PROD/F-07",
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "DAILY",
+        path: "/production/pattern-check",
       },
       {
         srNo: 8,
-        description: "MOULDING PIN BUSH INSPECTION RECORD",
+        description: "Moulding Pin Bush Inspection Record",
         refNo: "MF/PROD/F-08",
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "MONTHLY",
+        path: "/production/moulding-pin-bush",
       },
       {
         srNo: 9,
-        description: "PATTERN HISTORY CARD",
+        description: "Pattern History Card",
         refNo: "MF/PROD/F-09",
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "1 YEAR",
+        path: "/production/pattern-history",
       },
       {
         srNo: 10,
-        description: "PATTERN LIFE MONITORING",
+        description: "Pattern Life Monitoring",
         refNo: "MF/PROD/F-10",
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "1 YEAR",
+        path: "/production/pattern-life",
       },
       {
         srNo: 11,
-        description: "Daily Production Planning CUM Actual Sheet",
+        description: "Daily Production Planning Cum Actual Sheet",
         refNo: "MF/PROD/F-11",
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "DAILY",
+        path: "/production/daily-plan",
       },
       {
         srNo: 13,
-        description: "Moulding Setup cum Production",
+        description: "Moulding Setup Cum Production",
         refNo: "MF/PROD/F-12",
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "DAILY",
+        path: "/production/moulding-setup-prod",
+      },
+      {
+        srNo: 14,
+        description: "S.G Iron Treatment Check Sheet",
+        refNo: "MF/PROD/F-13",
+        revisionNo: "00",
+        revDate: "01.06.2024",
+        retentionPeriod: "DAILY",
+        path: "/production/sg-iron-treatment",
+      },
+      {
+        srNo: 15,
+        description: "Daily Work Management",
+        refNo: "MF/PROD/F-14",
+        revisionNo: "00",
+        revDate: "01.06.2024",
+        retentionPeriod: "DAILY",
+        path: "/production/daily-work-management",
+      },
+      {
+        srNo: 16,
+        description: "Abnormal Situation Report",
+        refNo: "MF/PROD/F-15",
+        revisionNo: "00",
+        revDate: "01.06.2024",
+        retentionPeriod: "AS REQUIRED",
+        path: "/production/abnormal-situation",
+      },
+      {
+        srNo: 17,
+        description: "Scrap Note",
+        refNo: "MF/PROD/F-16",
+        revisionNo: "00",
+        revDate: "01.06.2024",
+        retentionPeriod: "AS REQUIRED",
+        path: "/production/scrap-note",
       },
     ],
   },
   {
-    id: "store-purchase",
-    name: "STORE & PURCHASE",
+    id: "part-master",
+    name: "Part Master",
+    records: [
+      {
+        srNo: 1,
+        description: "List Of Core Box & History Card / List Of Patterns",
+        refNo: "MF/PS",
+        revisionNo: "00",
+        revDate: "01.06.2024",
+        retentionPeriod: "IF REQUIRED",
+        path: "/production/part-master",
+      },
+    ],
+  },
+  {
+    id: "inventory",
+    name: "Inventory",
+    records: [
+      {
+        srNo: 1,
+        description: "Inward Register",
+        refNo: "MF/STR/F-07",
+        revisionNo: "00",
+        revDate: "01.06.2024",
+        retentionPeriod: "AS REQUIRED",
+        path: "/store/inward-register",
+      },
+      {
+        srNo: 2,
+        description: "Part Store",
+        refNo: "MF/STR/F-08",
+        revisionNo: "00",
+        revDate: "01.06.2024",
+        retentionPeriod: "AS REQUIRED",
+        path: "/store/part-store",
+      },
+      {
+        srNo: 3,
+        description: "Dispatch",
+        refNo: "MF/STR/F-09",
+        revisionNo: "00",
+        revDate: "01.06.2024",
+        retentionPeriod: "AS REQUIRED",
+        path: "/store/dispatch",
+      },
+    ],
+  },
+  {
+    id: "purchase",
+    name: "Purchase",
     records: [
       {
         srNo: 1,
@@ -568,10 +784,11 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
         revisionNo: "00",
         revDate: "01.12.2017",
         retentionPeriod: "Till vendor is on approved list",
+        path: "/purchase/supplier-monitoring",
       },
       {
         srNo: 5,
-        description: "LIST OF APPROVED SUPPLIERS",
+        description: "List Of Approved Suppliers",
         refNo: "MF/PUR/L-01",
         revisionNo: "00",
         revDate: "01.12.2017",
@@ -579,7 +796,7 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
       },
       {
         srNo: 6,
-        description: "LIST OF APPROVED SUB-CONTRACTORS",
+        description: "List Of Approved Sub-Contractors",
         refNo: "MF/PUR/L-02",
         revisionNo: "0",
         revDate: "01.12.2017",
@@ -587,17 +804,69 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
       },
       {
         srNo: 7,
-        description: "SUPPLIER/SUBCONTRACTOR RE-EVALUATION PLAN",
+        description: "Supplier / Subcontractor Re-Evaluation Plan",
         refNo: "MF/PUR/F-07",
         revisionNo: "00",
         revDate: "01.12.2017",
         retentionPeriod: "3 Year",
+        path: "/purchase/reevaluation-plan",
+      },
+    ],
+  },
+  {
+    id: "store",
+    name: "Store",
+    records: [
+      {
+        srNo: 1,
+        description: "Daily Stock Status Report",
+        refNo: "MF/STR/F-01",
+        revisionNo: "00",
+        revDate: "01.06.2024",
+        retentionPeriod: "DAILY",
+        path: "/store/daily-stock-status",
+      },
+      {
+        srNo: 2,
+        description: "Material Issue Slip",
+        refNo: "MF/STR/F-02",
+        revisionNo: "00",
+        revDate: "01.06.2024",
+        retentionPeriod: "AS REQUIRED",
+        path: "/store/material-issue-slip",
+      },
+      {
+        srNo: 3,
+        description: "Min-Max Stock Level Report",
+        refNo: "MF/STR/F-03",
+        revisionNo: "00",
+        revDate: "01.06.2024",
+        retentionPeriod: "MONTHLY",
+        path: "/store/min-max-stock",
+      },
+      {
+        srNo: 4,
+        description: "Shelf Life",
+        refNo: "MF/STR/F-05",
+        revisionNo: "00",
+        revDate: "01.06.2024",
+        retentionPeriod: "AS REQUIRED",
+        path: "/store/shelf-life",
+      },
+      {
+        srNo: 5,
+        description: "Quarantine Area Material List",
+        refNo: "MF/STR/F-06",
+        revisionNo: "00",
+        revDate: "01.06.2024",
+        retentionPeriod: "AS REQUIRED",
+        path: "/store/quarantine-area",
       },
     ],
   },
   {
     id: "maintenance",
-    name: "MAINTENANCE",
+    name: "Maintenance",
     records: [
       {
         srNo: 1,
@@ -606,6 +875,7 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "1 Year",
+        path: "/maintenance/preventive-schedule",
       },
       {
         srNo: 2,
@@ -614,6 +884,7 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "1 Year",
+        path: "/maintenance/machine-breakdown-summary",
       },
       {
         srNo: 3,
@@ -622,16 +893,17 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "—",
+        path: "/maintenance/machine-history",
       },
     ],
   },
   {
     id: "registers",
-    name: "REGISTERS",
+    name: "Registers",
     records: [
       {
         srNo: 62,
-        description: "Material stock register",
+        description: "Material Stock Register",
         refNo: "MF/STR/R-01",
         revisionNo: "00",
         revDate: "01.06.2024",
@@ -659,4 +931,12 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
 
 export function getCategoryById(id: string): QualityCategory | undefined {
   return QUALITY_CATEGORIES.find((c) => c.id === id);
+}
+
+/** Flatten section records when category uses sections. */
+export function getCategoryRecords(category: QualityCategory): QualityRecord[] {
+  if (category.sections?.length) {
+    return category.sections.flatMap((s) => s.records);
+  }
+  return category.records;
 }

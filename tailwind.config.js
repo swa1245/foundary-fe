@@ -1,5 +1,13 @@
 export default {
   content: ["./index.html", "./src/**/*.{js,ts,jsx,tsx}"],
-  theme: { extend: {} },
+  theme: {
+    extend: {
+      colors: {
+        gray: {
+          250: "#dbdee3",
+        },
+      },
+    },
+  },
   plugins: [],
 };

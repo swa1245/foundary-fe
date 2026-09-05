@@ -7,7 +7,7 @@ export default defineConfig({
     postcss: "./postcss.config.js",
   },
   server: {
-    port: 5173,
+    port: 5174,
     strictPort: true,
   },
 });

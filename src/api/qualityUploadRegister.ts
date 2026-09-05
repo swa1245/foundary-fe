@@ -1,0 +1,122 @@
+import { apiFetch, parseJson } from "./client";
+import { fetchMe } from "./auth";
+import { getImageKitAuth } from "./imagekit";
+import { foundaryOrgFolder } from "../utils/orgUploadFolder";
+
+const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+
+export type QualityUploadRegisterKey =
+  | "process_card"
+  | "microstructure"
+  | "tensile_external";
+
+export type QualityUploadRow = {
+  id?: number;
+  srNo: number;
+  fileName: string;
+  fileUrl: string;
+};
+
+/** Relative path under `/foundary/{org-slug}/…` */
+export const QUALITY_UPLOAD_REGISTERS: Record<
+  QualityUploadRegisterKey,
+  { title: string; refNo: string; subtitle: string; relativeFolder: string }
+> = {
+  process_card: {
+    title: "Process Card",
+    refNo: "MF/QC/F-11",
+    subtitle: "Upload received process cards",
+    relativeFolder: "quality/process-card",
+  },
+  microstructure: {
+    title: "Microstructure Report & Micro piece",
+    refNo: "MF/QC/F-21",
+    subtitle: "Upload microstructure reports / micro pieces",
+    relativeFolder: "quality/microstructure",
+  },
+  tensile_external: {
+    title: "Tensile report External",
+    refNo: "MF/QC/F-23",
+    subtitle: "Upload external tensile reports",
+    relativeFolder: "quality/tensile-external",
+  },
+};
+
+export function blankQualityUploadRow(srNo = 1): QualityUploadRow {
+  return { srNo, fileName: "", fileUrl: "" };
+}
+
+export async function getQualityUploadRegister(
+  key: QualityUploadRegisterKey
+): Promise<QualityUploadRow[]> {
+  const res = await apiFetch(
+    `/api/quality/upload-registers?key=${encodeURIComponent(key)}`
+  );
+  const data = await parseJson<{ rows?: Array<QualityUploadRow & { title?: string }> }>(res);
+  return Array.isArray(data.rows)
+    ? data.rows.map((r, i) => ({
+        ...blankQualityUploadRow(i + 1),
+        ...r,
+        srNo: i + 1,
+        fileName: String(r.fileName || r.title || "").trim(),
+        fileUrl: String(r.fileUrl || "").trim(),
+      }))
+    : [];
+}
+
+export async function saveQualityUploadRegister(
+  key: QualityUploadRegisterKey,
+  rows: QualityUploadRow[]
+): Promise<QualityUploadRow[]> {
+  const res = await apiFetch("/api/quality/upload-registers/save", {
+    method: "POST",
+    body: JSON.stringify({ key, rows }),
+  });
+  const data = await parseJson<{ error?: string; rows?: QualityUploadRow[] }>(res);
+  if (!res.ok) throw new Error(data.error || "Failed to save upload register.");
+  return Array.isArray(data.rows)
+    ? data.rows.map((r, i) => ({ ...blankQualityUploadRow(i + 1), ...r, srNo: i + 1 }))
+    : rows;
+}
+
+export async function uploadQualityRegisterFile(
+  key: QualityUploadRegisterKey,
+  file: File
+): Promise<{ url: string; fileName: string }> {
+  if (!file) throw new Error("No file selected.");
+  if (file.size > MAX_UPLOAD_BYTES) {
+    throw new Error("File too large (max 25 MB).");
+  }
+
+  const meta = QUALITY_UPLOAD_REGISTERS[key];
+  const me = await fetchMe();
+  const folder = foundaryOrgFolder(
+    me?.organizationName || "",
+    meta.relativeFolder
+  );
+  const auth = await getImageKitAuth(folder);
+
+  const form = new FormData();
+  form.append("file", file);
+  form.append("fileName", file.name || `${key}_${Date.now()}`);
+  form.append("useUniqueFileName", "true");
+  form.append("folder", auth.folder);
+  form.append("publicKey", auth.publicKey);
+  form.append("signature", auth.signature);
+  form.append("expire", String(auth.expire));
+  form.append("token", auth.token);
+
+  const res = await fetch("https://upload.imagekit.io/api/v1/files/upload", {
+    method: "POST",
+    body: form,
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    url?: string;
+    message?: string;
+    error?: string;
+  };
+  if (!res.ok || !data.url) {
+    throw new Error(data.message || data.error || `Upload failed (${res.status})`);
+  }
+  return { url: data.url, fileName: file.name || "" };
+}

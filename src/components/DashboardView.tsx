@@ -1,24 +1,47 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
-  FileText,
-  Search,
-  Building2,
-  CheckCircle2,
-  TrendingUp,
-  Clock,
-  ArrowRight,
-  ShieldCheck,
-  BarChart3,
-  PieChart as PieChartIcon,
   Activity,
-  Eye,
+  AlertTriangle,
+  ArrowRight,
+  BarChart2,
+  BarChart3,
+  CheckCircle2,
+  Filter,
   Flame,
-  ChevronDown,
-  ChevronUp,
+  Loader2,
+  PieChart as PieChartIcon,
+  RefreshCw,
+  Search,
+  TrendingUp,
 } from "lucide-react";
 import type { FoundaryUser } from "../api/auth";
 import {
-  QUALITY_CATEGORIES,
+  listHeatReport,
+  listHeatReportDates,
+  type HeatRow,
+  type HeatSavedEntry,
+} from "../api/heatReport";
+import { listDailyPlan, listDailyPlanDates } from "../api/dailyProductionPlan";
+import {
+  DEFECT_KEYS,
+  DEFECT_LABELS,
+  getDailyRejectionReport,
+  listDailyRejectionDates,
+  parseQty,
+  totalRejQty,
+  type DefectKey,
+} from "../api/dailyRejectionReport";
+import {
+  getAbnormalSituation,
+  listAbnormalSituationMonths,
+} from "../api/abnormalSituation";
+import { listScrapNotes } from "../api/scrapNote";
+import { listSandTestingDates } from "../api/sandTesting";
+import { formatHeatNo } from "../utils/heatNo";
+import {
+  getCategoryById,
+  getCategoryRecords,
   type QualityRecord,
 } from "../data/qualityRecords";
 
@@ -28,600 +51,782 @@ type Props = {
   onOpenRecordModal: (record: QualityRecord, categoryName: string) => void;
 };
 
-// 3 Key Foundry Test Logs (Restricted to 3 as requested)
-const FOUNDRY_TEST_LOGS = [
-  {
-    heatNo: "HT-2026-0801",
-    grade: "FG 260 Gray Iron",
-    carbonPct: "3.42%",
-    siliconPct: "2.15%",
-    hardness: "210 BHN",
-    tensile: "265 MPa",
-    status: "APPROVED",
-    date: "04.08.2026",
-    operator: "Rajesh Sharma",
-  },
-  {
-    heatNo: "HT-2026-0802",
-    grade: "SG 500/7 Ductile Iron",
-    carbonPct: "3.65%",
-    siliconPct: "2.40%",
-    hardness: "225 BHN",
-    tensile: "510 MPa",
-    status: "APPROVED",
-    date: "04.08.2026",
-    operator: "Amit Kumar",
-  },
-  {
-    heatNo: "HT-2026-0803",
-    grade: "FG 200 Gray Iron",
-    carbonPct: "3.35%",
-    siliconPct: "1.95%",
-    hardness: "195 BHN",
-    tensile: "210 MPa",
-    status: "APPROVED",
-    date: "03.08.2026",
-    operator: "Vikas Patel",
-  },
+type PeriodKey = "today" | "1w" | "2w" | "1m" | "all";
+
+type PlanPoint = { date: string; label: string; planned: number; actual: number };
+
+type HeatTableRow = HeatRow & { date: string; shift: string };
+
+const PERIOD_OPTIONS: { key: PeriodKey; label: string; days: number }[] = [
+  { key: "today", label: "Today", days: 1 },
+  { key: "1w", label: "1 Week", days: 7 },
+  { key: "2w", label: "2 Weeks", days: 14 },
+  { key: "1m", label: "1 Month", days: 30 },
+  { key: "all", label: "All Time", days: 3650 },
 ];
 
-// Monthly Production Data for Visual Chart
-const MONTHLY_PRODUCTION_DATA = [
-  { month: "Feb", production: 420, rejection: 2.4 },
-  { month: "Mar", production: 480, rejection: 1.9 },
-  { month: "Apr", production: 510, rejection: 1.7 },
-  { month: "May", production: 460, rejection: 2.1 },
-  { month: "Jun", production: 540, rejection: 1.4 },
-  { month: "Jul", production: 590, rejection: 1.2 },
-  { month: "Aug", production: 620, rejection: 0.9 },
-];
+function toYmd(d: Date) {
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
+}
 
-export default function DashboardView({
-  user,
-  onSelectCategory,
-  onOpenRecordModal,
-}: Props) {
-  const [tableSearchQuery, setTableSearchQuery] = useState("");
-  const [selectedDeptTab, setSelectedDeptTab] = useState("all");
-  const [showAllMasterRecords, setShowAllMasterRecords] = useState(false);
-  const [hoveredBarIndex, setHoveredBarIndex] = useState<number | null>(null);
+function periodStart(days: number): string {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - (days - 1));
+  return toYmd(d);
+}
 
-  // Flatten all records for master table
-  const allMasterRecords = useMemo(() => {
-    const list: { record: QualityRecord; categoryName: string; categoryId: string }[] = [];
-    QUALITY_CATEGORIES.forEach((cat) => {
-      cat.records.forEach((rec) => {
-        list.push({
-          record: rec,
-          categoryName: cat.name,
-          categoryId: cat.id,
-        });
-      });
-    });
-    return list;
-  }, []);
+function inRange(dateStr: string, from: string) {
+  return Boolean(dateStr) && dateStr >= from;
+}
 
-  // Filtered Master Table Records
-  const filteredMasterRecords = useMemo(() => {
-    return allMasterRecords.filter(({ record, categoryName, categoryId }) => {
-      const matchesDept = selectedDeptTab === "all" || categoryId === selectedDeptTab;
-      const q = tableSearchQuery.toLowerCase().trim();
-      const matchesSearch =
-        !q ||
-        record.description.toLowerCase().includes(q) ||
-        record.refNo.toLowerCase().includes(q) ||
-        categoryName.toLowerCase().includes(q);
-      return matchesDept && matchesSearch;
-    });
-  }, [allMasterRecords, selectedDeptTab, tableSearchQuery]);
+function monthKeyFromDate(dateStr: string) {
+  return String(dateStr || "").slice(0, 7);
+}
 
-  // Display records: strictly 3 by default unless toggled
-  const displayedMasterRecords = useMemo(() => {
-    if (showAllMasterRecords || tableSearchQuery.trim()) {
-      return filteredMasterRecords;
+function monthsOverlapping(fromYmd: string, toYmd: string): string[] {
+  const out: string[] = [];
+  const start = monthKeyFromDate(fromYmd);
+  const end = monthKeyFromDate(toYmd);
+  if (!/^\d{4}-\d{2}$/.test(start) || !/^\d{4}-\d{2}$/.test(end)) return out;
+  let y = Number(start.slice(0, 4));
+  let m = Number(start.slice(5, 7));
+  const ey = Number(end.slice(0, 4));
+  const em = Number(end.slice(5, 7));
+  while (y < ey || (y === ey && m <= em)) {
+    out.push(`${y}-${String(m).padStart(2, "0")}`);
+    m += 1;
+    if (m > 12) {
+      m = 1;
+      y += 1;
     }
-    return filteredMasterRecords.slice(0, 3);
-  }, [filteredMasterRecords, showAllMasterRecords, tableSearchQuery]);
+  }
+  return out;
+}
 
-  // Featured Quick Access Formats: strictly top 3
-  const featuredRecords = useMemo(() => {
-    const list: { record: QualityRecord; categoryName: string }[] = [];
-    QUALITY_CATEGORIES.forEach((cat) => {
-      if (cat.records[0]) {
-        list.push({ record: cat.records[0], categoryName: cat.name });
-      }
+function formatDisplayDate(value: string) {
+  const m = String(value || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return value || "—";
+  return `${m[3]}.${m[2]}.${m[1]}`;
+}
+
+function formatMonthLabel(monthKey: string) {
+  const m = String(monthKey || "").match(/^(\d{4})-(\d{2})$/);
+  if (!m) return monthKey;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, 1);
+  return d.toLocaleString("en-IN", { month: "short", year: "2-digit" });
+}
+
+function formatKg(n: number) {
+  if (!Number.isFinite(n) || n <= 0) return "0";
+  return n >= 1000 ? `${(n / 1000).toFixed(1)} t` : `${Math.round(n)} kg`;
+}
+
+function num(value: string | undefined): number {
+  const n = Number(String(value || "").replace(/,/g, "").trim());
+  return Number.isFinite(n) ? n : 0;
+}
+
+async function mapPool<T, R>(
+  items: T[],
+  concurrency: number,
+  fn: (item: T) => Promise<R>
+): Promise<R[]> {
+  const results: R[] = new Array(items.length);
+  let idx = 0;
+  async function worker() {
+    while (idx < items.length) {
+      const i = idx;
+      idx += 1;
+      results[i] = await fn(items[i]);
+    }
+  }
+  const workers = Array.from({ length: Math.min(concurrency, items.length) }, () => worker());
+  await Promise.all(workers);
+  return results;
+}
+
+function bucketPlanPoints(
+  daily: { date: string; planned: number; actual: number }[],
+  period: PeriodKey
+): PlanPoint[] {
+  if (period !== "all") {
+    const maxPts = period === "today" ? 1 : period === "1w" ? 7 : period === "2w" ? 14 : 15;
+    const sorted = [...daily].sort((a, b) => a.date.localeCompare(b.date));
+    const points =
+      sorted.length <= maxPts
+        ? sorted
+        : Array.from({ length: maxPts }, (_, i) => {
+            const index = Math.round((i * (sorted.length - 1)) / (maxPts - 1));
+            return sorted[index];
+          });
+
+    return points.map((p) => ({
+      date: p.date,
+      label: formatDisplayDate(p.date).slice(0, 5),
+      planned: p.planned,
+      actual: p.actual,
+    }));
+  }
+
+  // All Time → monthly buckets
+  const byMonth = new Map<string, { planned: number; actual: number }>();
+  for (const d of daily) {
+    const mk = monthKeyFromDate(d.date);
+    const cur = byMonth.get(mk) || { planned: 0, actual: 0 };
+    cur.planned += d.planned;
+    cur.actual += d.actual;
+    byMonth.set(mk, cur);
+  }
+  return [...byMonth.entries()]
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([mk, v]) => ({
+      date: mk,
+      label: formatMonthLabel(mk),
+      planned: v.planned,
+      actual: v.actual,
+    }));
+}
+
+export default function DashboardView({ user, onSelectCategory }: Props) {
+  const navigate = useNavigate();
+  const [period, setPeriod] = useState<PeriodKey>("1w");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [searchTerm, setSearchTerm] = useState("");
+  const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(null);
+  const [heatsLogged, setHeatsLogged] = useState(0);
+  const [goodCastingKg, setGoodCastingKg] = useState(0);
+  const [planAttainment, setPlanAttainment] = useState<number | null>(null);
+  const [rejectionPct, setRejectionPct] = useState<number | null>(null);
+  const [abnormalCount, setAbnormalCount] = useState(0);
+  const [scrapNotesCount, setScrapNotesCount] = useState(0);
+  const [sandDatesCount, setSandDatesCount] = useState(0);
+  const [rangeMeta, setRangeMeta] = useState("");
+  const [heatRows, setHeatRows] = useState<HeatTableRow[]>([]);
+  const [planSeries, setPlanSeries] = useState<PlanPoint[]>([]);
+  const [defectMix, setDefectMix] = useState<{ key: DefectKey; label: string; qty: number }[]>(
+    []
+  );
+
+  const periodLabel = PERIOD_OPTIONS.find((p) => p.key === period)?.label || "1 Week";
+  const todayObj = new Date();
+  const syncedLabel = lastSyncedAt
+    ? lastSyncedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+    : null;
+
+  const filteredHeatRows = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    if (!q) return heatRows;
+    return heatRows.filter((r) => {
+      const hay = [r.partNames, r.grade, r.heatNo, r.shift, r.date]
+        .map((v) => String(v || "").toLowerCase())
+        .join(" ");
+      return hay.includes(q);
     });
-    return list.slice(0, 3);
+  }, [heatRows, searchTerm]);
+
+  const productionShortcuts = useMemo(() => {
+    const cat = getCategoryById("production");
+    if (!cat) return [];
+    return getCategoryRecords(cat)
+      .filter((r) => r.path)
+      .slice(0, 6)
+      .map((r) => ({ title: r.description, path: r.path!, refNo: r.refNo }));
   }, []);
 
-  const maxProd = Math.max(...MONTHLY_PRODUCTION_DATA.map((d) => d.production));
+  const loadDashboard = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    const days = PERIOD_OPTIONS.find((p) => p.key === period)?.days || 7;
+    const from = periodStart(days);
+    const today = toYmd(new Date());
+    setRangeMeta(`${formatDisplayDate(from)} – ${formatDisplayDate(today)}`);
+
+    try {
+      const [
+        heatDatesAll,
+        planDatesAll,
+        rejDatesAll,
+        abnormalMonthsAll,
+        scrapNotesAll,
+        sandDatesAll,
+      ] = await Promise.all([
+        listHeatReportDates().catch(() => [] as HeatSavedEntry[]),
+        listDailyPlanDates().catch(() => [] as string[]),
+        listDailyRejectionDates().catch(() => [] as { reportDate: string }[]),
+        listAbnormalSituationMonths().catch(() => [] as string[]),
+        listScrapNotes().catch(() => [] as { reportDate?: string }[]),
+        listSandTestingDates().catch(() => [] as string[]),
+      ]);
+
+      const heatDates = heatDatesAll.filter((e) => inRange(e.date, from));
+      const planDates = planDatesAll.filter((d) => inRange(d, from)).sort((a, b) => a.localeCompare(b));
+      const rejDates = rejDatesAll
+        .map((d) => d.reportDate)
+        .filter((d) => inRange(d, from))
+        .sort((a, b) => a.localeCompare(b));
+      const monthWindow = new Set(monthsOverlapping(from, today));
+      const abnormalMonths = abnormalMonthsAll.filter((m) => monthWindow.has(m));
+
+      setScrapNotesCount(scrapNotesAll.filter((n) => inRange(String(n.reportDate || ""), from)).length);
+      setSandDatesCount(sandDatesAll.filter((d) => inRange(d, from)).length);
+
+      // Heats in range (batched)
+      if (heatDates.length === 0) {
+        setHeatsLogged(0);
+        setGoodCastingKg(0);
+        setHeatRows([]);
+      } else {
+        const sheets = await mapPool(heatDates, 5, async (e) => {
+          const sheet = await listHeatReport(e.date, e.shift || "A");
+          const rows = sheet.rows.filter((r) => r.heatNo || r.grade || r.goodCastingWt);
+          return { entry: e, rows };
+        });
+        let heatCount = 0;
+        let goodKg = 0;
+        const tableRows: HeatTableRow[] = [];
+        const newestFirst = [...sheets].sort((a, b) =>
+          `${b.entry.date}-${b.entry.shift}`.localeCompare(`${a.entry.date}-${a.entry.shift}`)
+        );
+        for (const s of sheets) {
+          heatCount += s.rows.length;
+          goodKg += s.rows.reduce((sum, r) => sum + num(r.goodCastingWt), 0);
+        }
+        for (const s of newestFirst) {
+          for (const r of s.rows) {
+            if (tableRows.length >= 8) break;
+            tableRows.push({ ...r, date: s.entry.date, shift: s.entry.shift || "A" });
+          }
+          if (tableRows.length >= 8) break;
+        }
+        setHeatsLogged(heatCount);
+        setGoodCastingKg(goodKg);
+        setHeatRows(tableRows);
+      }
+
+      // Daily plan in range
+      if (planDates.length === 0) {
+        setPlanSeries([]);
+        setPlanAttainment(null);
+      } else {
+        const daily = await mapPool(planDates, 5, async (d) => {
+          const plan = await listDailyPlan(d);
+          return {
+            date: d,
+            planned: plan.rows.reduce((s, r) => s + num(r.plannedBoxes), 0),
+            actual: plan.rows.reduce((s, r) => s + num(r.actualBoxes), 0),
+          };
+        });
+        setPlanSeries(bucketPlanPoints(daily, period));
+        const totP = daily.reduce((s, d) => s + d.planned, 0);
+        const totA = daily.reduce((s, d) => s + d.actual, 0);
+        if (totP > 0) setPlanAttainment(Math.round((totA / totP) * 1000) / 10);
+        else if (totA > 0) setPlanAttainment(100);
+        else setPlanAttainment(null);
+      }
+
+      // Rejection in range
+      if (rejDates.length === 0) {
+        setRejectionPct(null);
+        setDefectMix([]);
+      } else {
+        const reports = await mapPool(rejDates, 5, (d) => getDailyRejectionReport(d));
+        let prod = 0;
+        let defectQty = 0;
+        const mixAcc = Object.fromEntries(DEFECT_KEYS.map((k) => [k, 0])) as Record<
+          DefectKey,
+          number
+        >;
+        for (const rej of reports) {
+          for (const r of rej.rows) {
+            prod += parseQty(r.prodQty);
+            defectQty += totalRejQty(r);
+            for (const key of DEFECT_KEYS) {
+              mixAcc[key] += parseQty(r.defects[key]);
+            }
+          }
+        }
+        setRejectionPct(prod > 0 ? Math.round((defectQty / prod) * 1000) / 10 : null);
+        setDefectMix(
+          DEFECT_KEYS.map((key) => ({
+            key,
+            label: DEFECT_LABELS[key],
+            qty: mixAcc[key],
+          }))
+            .filter((d) => d.qty > 0)
+            .sort((a, b) => b.qty - a.qty)
+            .slice(0, 8)
+        );
+      }
+
+      // Abnormal situations overlapping months
+      if (abnormalMonths.length === 0) {
+        setAbnormalCount(0);
+      } else {
+        const abs = await mapPool(abnormalMonths, 3, (m) =>
+          getAbnormalSituation(m).catch(() => ({ rows: [] as { situation: string; rootCause: string }[] }))
+        );
+        setAbnormalCount(
+          abs.reduce(
+            (n, ab) => n + ab.rows.filter((r) => r.situation || r.rootCause).length,
+            0
+          )
+        );
+      }
+    } catch (err) {
+      console.error(err);
+      setError(err instanceof Error ? err.message : "Failed to load dashboard");
+    } finally {
+      setLastSyncedAt(new Date());
+      setLoading(false);
+    }
+  }, [period]);
+
+  useEffect(() => {
+    void loadDashboard();
+  }, [loadDashboard]);
+
+  const maxPlan = Math.max(1, ...planSeries.flatMap((p) => [p.planned, p.actual]));
+  const maxDefect = Math.max(1, ...defectMix.map((d) => d.qty));
 
   return (
-    <div className="w-full p-6 md:p-10 space-y-8 font-jakarta bg-slate-50/50 min-h-screen">
-      {/* Executive Full-Width Welcome Banner */}
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#0f2240] via-[#1b365d] to-[#2b4c7e] text-white p-7 md:p-9 shadow-xl border border-slate-800 w-full">
-        <div className="absolute -right-10 -bottom-10 w-96 h-96 bg-sky-500/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          <div>
-            <div className="flex items-center gap-2 flex-wrap mb-3">
-              <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-[11px] font-extrabold uppercase tracking-wider text-sky-200">
-                <Building2 size={13} />
-                {user.organizationName || "MSG Foundary Industries"}
-              </span>
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 text-[11px] font-extrabold uppercase tracking-wider">
-                <ShieldCheck size={13} /> QMS ISO 9001:2015
-              </span>
-            </div>
-            <h1 className="text-3xl md:text-4xl lg:text-5xl font-black tracking-tight leading-tight">
-              Foundry Operational Dashboard
-            </h1>
-            <p className="mt-2 text-sm md:text-base font-medium text-slate-300 max-w-3xl leading-relaxed">
-              Real-time monitoring of quality assurance records, casting heat inspections, defect rejection rates, and document retention schedules across all foundry departments.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 shrink-0">
-            <div className="bg-white/10 border border-white/15 backdrop-blur-md px-4 py-3 rounded-2xl text-center">
-              <p className="text-[10px] font-extrabold uppercase tracking-wider text-sky-300">
-                Monthly Tonnage
-              </p>
-              <p className="text-xl font-black text-white mt-0.5 flex items-center justify-center gap-1">
-                620 Tons <TrendingUp size={15} className="text-emerald-400" />
-              </p>
-            </div>
-            <div className="bg-white/10 border border-white/15 backdrop-blur-md px-4 py-3 rounded-2xl text-center">
-              <p className="text-[10px] font-extrabold uppercase tracking-wider text-sky-300">
-                Rejection Rate
-              </p>
-              <p className="text-xl font-black text-emerald-300 mt-0.5">
-                0.9% <span className="text-[10px] font-bold text-emerald-400">(-0.3%)</span>
-              </p>
-            </div>
-            <div className="col-span-2 sm:col-span-1 bg-white/10 border border-white/15 backdrop-blur-md px-4 py-3 rounded-2xl text-center">
-              <p className="text-[10px] font-extrabold uppercase tracking-wider text-sky-300">
-                QMS Compliance
-              </p>
-              <p className="text-xl font-black text-sky-200 mt-0.5">
-                99.2%
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Top 4 KPI Metrics */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 w-full">
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-sm hover:shadow-md transition-shadow">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
-              Active Key Formats
-            </p>
-            <div className="p-2.5 rounded-xl bg-blue-50 text-[#1b365d]">
-              <FileText size={20} />
-            </div>
-          </div>
-          <p className="text-3xl font-black text-slate-900 mt-3">3 Core</p>
-          <p className="text-xs font-bold text-slate-500 mt-1">
-            Primary QMS Operation Logs
-          </p>
-        </div>
-
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-sm hover:shadow-md transition-shadow">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
-              Melt Heat Log Status
-            </p>
-            <div className="p-2.5 rounded-xl bg-amber-50 text-amber-600">
-              <Flame size={20} />
-            </div>
-          </div>
-          <p className="text-3xl font-black text-slate-900 mt-3">3 Verified</p>
-          <p className="text-xs font-bold text-emerald-600 mt-1 flex items-center gap-1">
-            <CheckCircle2 size={13} /> Active Spectrometer Logs
-          </p>
-        </div>
-
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-sm hover:shadow-md transition-shadow">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
-              Defect Rejection Target
-            </p>
-            <div className="p-2.5 rounded-xl bg-emerald-50 text-emerald-700">
-              <Activity size={20} />
-            </div>
-          </div>
-          <p className="text-3xl font-black text-emerald-600 mt-3">&lt; 1.0%</p>
-          <p className="text-xs font-bold text-slate-500 mt-1">
-            Current Achieved: 0.9% PPM
-          </p>
-        </div>
-
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-sm hover:shadow-md transition-shadow">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
-              Document Revisions
-            </p>
-            <div className="p-2.5 rounded-xl bg-purple-50 text-purple-700">
-              <Clock size={20} />
-            </div>
-          </div>
-          <p className="text-3xl font-black text-slate-900 mt-3">Rev 00 - 01</p>
-          <p className="text-xs font-bold text-slate-500 mt-1">
-            100% Up To Date & Audit-Ready
-          </p>
-        </div>
-      </section>
-
-      {/* VISUAL GRAPHS & ANALYTICS SECTION */}
-      <section className="grid grid-cols-1 lg:grid-cols-3 gap-6 w-full">
-        {/* GRAPH 1: Monthly Production Output vs Defect Rejection Rate */}
-        <div className="lg:col-span-2 bg-white border border-slate-200/80 rounded-3xl p-6 shadow-sm flex flex-col justify-between">
-          <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
-            <div>
-              <div className="flex items-center gap-2">
-                <BarChart3 className="w-5 h-5 text-[#1b365d]" />
-                <h2 className="text-lg font-black text-slate-900 tracking-tight">
-                  Foundry Production Output & Defect Rate (%)
-                </h2>
+    <div className="w-full p-6 md:p-10 space-y-8 font-jakarta bg-gray-250 min-h-full">
+      <div
+        className="bg-white border border-slate-200 rounded-2xl shadow-sm px-4 py-3.5 sm:px-5"
+        data-tour-id="dash-header"
+      >
+        <div className="flex flex-col gap-3.5">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="p-2 bg-[#1b365d] text-white rounded-xl shadow-sm shrink-0">
+                <BarChart2 className="w-5 h-5" strokeWidth={2.2} />
               </div>
-              <p className="text-xs font-semibold text-slate-500 mt-1">
-                Tonnage poured vs casting scrap rejection trends over the last 7 months
-              </p>
-            </div>
-            <div className="flex items-center gap-4 text-xs font-bold">
-              <span className="flex items-center gap-1.5 text-slate-700">
-                <span className="w-3 h-3 rounded-sm bg-[#1b365d]" /> Output (Tons)
-              </span>
-              <span className="flex items-center gap-1.5 text-slate-700">
-                <span className="w-3 h-3 rounded-sm bg-rose-500" /> Rejection (%)
-              </span>
-            </div>
-          </div>
-
-          {/* Interactive SVG Bar & Line Hybrid Graph */}
-          <div className="relative pt-6 pb-2">
-            <div className="h-64 w-full flex items-end justify-between gap-3 sm:gap-6 px-2 border-b border-slate-200">
-              {MONTHLY_PRODUCTION_DATA.map((item, idx) => {
-                const heightPct = Math.round((item.production / maxProd) * 100);
-                const isHovered = hoveredBarIndex === idx;
-
-                return (
-                  <div
-                    key={item.month}
-                    onMouseEnter={() => setHoveredBarIndex(idx)}
-                    onMouseLeave={() => setHoveredBarIndex(null)}
-                    className="relative flex-1 flex flex-col items-center h-full justify-end group cursor-pointer"
-                  >
-                    {/* Tooltip on hover */}
-                    {isHovered ? (
-                      <div className="absolute -top-14 bg-slate-900 text-white text-[11px] font-extrabold px-3 py-1.5 rounded-xl shadow-lg z-20 whitespace-nowrap animate-fadeIn pointer-events-none">
-                        <p>{item.month}: {item.production} Tons</p>
-                        <p className="text-rose-300">Scrap Rejection: {item.rejection}%</p>
-                      </div>
-                    ) : null}
-
-                    {/* Rejection Dot indicator */}
-                    <div
-                      className="absolute w-2.5 h-2.5 rounded-full bg-rose-500 border-2 border-white shadow-sm z-10 transition-transform group-hover:scale-150"
-                      style={{ bottom: `${(item.rejection / 3) * 100}%` }}
-                    />
-
-                    {/* Bar */}
-                    <div
-                      className={`w-full max-w-[48px] rounded-t-xl transition-all duration-300 ${
-                        isHovered
-                          ? "bg-gradient-to-t from-[#0f2240] to-sky-600 shadow-md scale-105"
-                          : "bg-[#1b365d]/90 hover:bg-[#1b365d]"
-                      }`}
-                      style={{ height: `${heightPct}%` }}
-                    />
-                  </div>
-                );
-              })}
+              <div className="min-w-0">
+                <h1 className="text-xl font-black tracking-tight text-slate-900">Dashboard</h1>
+                <p className="text-xs font-semibold text-slate-500 mt-0.5 truncate">
+                  <span className="text-[#1b365d] font-bold">
+                    {user.organizationName || "Foundary"}
+                  </span>
+                  <span className="mx-1.5 text-slate-300">·</span>
+                  {todayObj.toLocaleDateString(undefined, {
+                    weekday: "short",
+                    day: "numeric",
+                    month: "short",
+                  })}
+                  {syncedLabel ? (
+                    <>
+                      <span className="mx-1.5 text-slate-300">·</span>
+                      Updated {syncedLabel}
+                    </>
+                  ) : null}
+                </p>
+              </div>
             </div>
 
-            {/* X-Axis Labels */}
-            <div className="flex justify-between px-2 pt-3 text-xs font-extrabold text-slate-500">
-              {MONTHLY_PRODUCTION_DATA.map((item) => (
-                <span key={item.month} className="flex-1 text-center truncate">
-                  {item.month}
-                </span>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        {/* GRAPH 2: Department-wise Quality Records Breakdown */}
-        <div className="bg-white border border-slate-200/80 rounded-3xl p-6 shadow-sm flex flex-col justify-between">
-          <div className="mb-4">
-            <div className="flex items-center gap-2">
-              <PieChartIcon className="w-5 h-5 text-[#1b365d]" />
-              <h2 className="text-lg font-black text-slate-900 tracking-tight">
-                Department Distribution
-              </h2>
-            </div>
-            <p className="text-xs font-semibold text-slate-500 mt-1">
-              Share of quality records across operational categories
-            </p>
-          </div>
-
-          <div className="space-y-3 my-2">
-            {QUALITY_CATEGORIES.slice(0, 5).map((cat) => {
-              const count = cat.records.length;
-              const pct = Math.round((count / allMasterRecords.length) * 100);
-
-              return (
-                <div
-                  key={cat.id}
-                  onClick={() => onSelectCategory(cat.id)}
-                  className="group cursor-pointer hover:bg-slate-50 p-2 rounded-xl transition-colors"
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full lg:w-auto">
+              <div className="relative flex-1 sm:flex-initial">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  placeholder="Search part name…"
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className="w-full sm:w-56 pl-10 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold focus:bg-white focus:border-[#1b365d] focus:ring-2 focus:ring-[#1b365d]/15 outline-none transition-all"
+                />
+              </div>
+              {!!searchTerm.trim() && (
+                <button
+                  type="button"
+                  onClick={() => setSearchTerm("")}
+                  className="inline-flex items-center justify-center gap-1.5 text-xs font-bold rounded-xl px-3.5 py-2 border border-[#1b365d]/20 bg-white text-[#1b365d] hover:bg-[#1b365d] hover:text-white transition-all"
                 >
-                  <div className="flex items-center justify-between text-xs font-extrabold mb-1">
-                    <span className="text-slate-800 group-hover:text-[#1b365d] truncate">
-                      {cat.name}
-                    </span>
-                    <span className="text-slate-500 shrink-0 ml-2">
-                      {count} format{count === 1 ? "" : "s"}
-                    </span>
-                  </div>
-                  <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-[#1b365d] rounded-full transition-all duration-500 group-hover:bg-sky-600"
-                      style={{ width: `${Math.max(pct * 2.5, 12)}%` }}
-                    />
-                  </div>
-                </div>
+                  Clear filter
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => void loadDashboard()}
+                disabled={loading}
+                className="flex items-center justify-center gap-2 bg-[#1b365d] hover:bg-[#152c4f] text-white px-4 py-2 rounded-xl shadow-sm transition-all font-bold text-sm active:scale-[0.98] disabled:opacity-50"
+              >
+                <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} strokeWidth={2.2} />
+                {loading ? "Syncing…" : "Sync"}
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 pt-0.5 border-t border-slate-100" data-tour-id="dash-period">
+            <span className="text-[11px] font-bold uppercase tracking-wide text-slate-400 mr-1 flex items-center gap-1">
+              <Filter className="w-3.5 h-3.5" /> Period
+            </span>
+            {PERIOD_OPTIONS.map((opt) => {
+              const isActive = period === opt.key;
+              return (
+                <button
+                  key={opt.key}
+                  type="button"
+                  onClick={() => setPeriod(opt.key)}
+                  className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all border ${
+                    isActive
+                      ? "bg-[#1b365d] text-white border-[#1b365d] shadow-sm"
+                      : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-white hover:border-slate-300"
+                  }`}
+                >
+                  {opt.label}
+                </button>
               );
             })}
           </div>
         </div>
-      </section>
+      </div>
 
-      {/* FEATURED KEY OPERATIONAL FORMATS (STRICTLY TOP 3) */}
-      <section className="space-y-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-lg font-black text-slate-900 tracking-tight">
-              Top 3 Key Operational Formats
-            </h2>
-            <p className="text-xs font-semibold text-slate-500 mt-0.5">
-              Quick launch essential foundry quality forms
-            </p>
-          </div>
+      {rangeMeta ? (
+        <p className="text-xs font-semibold text-slate-500 -mt-4 px-1">
+          Showing data for <span className="text-[#1b365d] font-bold">{rangeMeta}</span>
+        </p>
+      ) : null}
+
+      {error ? (
+        <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700">
+          {error}
         </div>
+      ) : null}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {featuredRecords.map(({ record, categoryName }) => (
-            <div
-              key={`featured-${record.refNo}`}
-              onClick={() => onOpenRecordModal(record, categoryName)}
-              className="group bg-white border border-slate-200/80 hover:border-[#1b365d]/40 rounded-2xl p-5 shadow-sm hover:shadow-md transition-all cursor-pointer flex flex-col justify-between"
-            >
-              <div>
-                <div className="flex items-center justify-between mb-3">
-                  <span className="px-2.5 py-1 rounded-lg bg-slate-100 group-hover:bg-[#1b365d] text-[#1b365d] group-hover:text-white text-[11px] font-extrabold transition-colors">
-                    {record.refNo}
-                  </span>
-                  <span className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">
-                    Rev {record.revisionNo}
-                  </span>
-                </div>
-                <h3 className="text-sm font-black text-slate-900 group-hover:text-[#1b365d] leading-snug line-clamp-2 transition-colors">
-                  {record.description}
-                </h3>
-                <p className="text-[11px] font-bold text-slate-400 mt-2 flex items-center gap-1">
-                  <Building2 size={12} /> {categoryName}
-                </p>
-              </div>
-
-              <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-extrabold text-[#1b365d]">
-                <span>View Format</span>
-                <ArrowRight size={14} className="group-hover:translate-x-1 transition-transform" />
-              </div>
-            </div>
-          ))}
+      {loading ? (
+        <div className="flex items-center justify-center py-24 text-slate-500 gap-3">
+          <Loader2 className="w-6 h-6 animate-spin text-[#1b365d]" />
+          <span className="text-sm font-bold">Loading {periodLabel} production metrics…</span>
         </div>
-      </section>
-
-      {/* FOUNDRY DAILY MELT & QUALITY INSPECTION LOG TABLE (STRICTLY 3 ROWS) */}
-      <section className="bg-white border border-slate-200/80 rounded-3xl p-6 shadow-sm space-y-4 w-full">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <Flame className="w-5 h-5 text-amber-600" />
-              <h2 className="text-lg font-black text-slate-900 tracking-tight">
-                Daily Melt Heat Inspection & Chemical Analysis (Top 3 Heats)
-              </h2>
-            </div>
-            <p className="text-xs font-semibold text-slate-500 mt-1">
-              Spectrometer chemical composition (% Carbon, Silicon) & Hardness (BHN) verification log
-            </p>
-          </div>
-          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 text-xs font-extrabold border border-emerald-100">
-            <CheckCircle2 size={14} /> Live Furnace Log
-          </span>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs font-semibold text-slate-700 border-collapse">
-            <thead>
-              <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
-                <th className="py-3 px-4">Heat Batch #</th>
-                <th className="py-3 px-4">Melt Grade</th>
-                <th className="py-3 px-4 text-center">Carbon %</th>
-                <th className="py-3 px-4 text-center">Silicon %</th>
-                <th className="py-3 px-4 text-center">Hardness</th>
-                <th className="py-3 px-4 text-center">Tensile Strength</th>
-                <th className="py-3 px-4">Operator</th>
-                <th className="py-3 px-4 text-center">Date</th>
-                <th className="py-3 px-4 text-right">Result</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {FOUNDRY_TEST_LOGS.map((row) => (
-                <tr key={row.heatNo} className="hover:bg-slate-50/80 transition-colors">
-                  <td className="py-3.5 px-4 font-extrabold text-[#1b365d]">{row.heatNo}</td>
-                  <td className="py-3.5 px-4 font-bold text-slate-900">{row.grade}</td>
-                  <td className="py-3.5 px-4 text-center font-bold text-slate-700">{row.carbonPct}</td>
-                  <td className="py-3.5 px-4 text-center font-bold text-slate-700">{row.siliconPct}</td>
-                  <td className="py-3.5 px-4 text-center font-bold text-slate-700">{row.hardness}</td>
-                  <td className="py-3.5 px-4 text-center font-bold text-slate-700">{row.tensile}</td>
-                  <td className="py-3.5 px-4 font-bold text-slate-600">{row.operator}</td>
-                  <td className="py-3.5 px-4 text-center font-bold text-slate-500">{row.date}</td>
-                  <td className="py-3.5 px-4 text-right">
-                    <span
-                      className={`inline-flex px-2.5 py-1 rounded-full text-[10px] font-extrabold tracking-wide ${
-                        row.status === "APPROVED"
-                          ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                          : "bg-amber-50 text-amber-700 border border-amber-200"
-                      }`}
-                    >
-                      {row.status}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      {/* MASTER QUALITY RECORDS REGISTER TABLE (STRICTLY 3 ROWS BY DEFAULT) */}
-      <section className="bg-white border border-slate-200/80 rounded-3xl p-6 shadow-sm space-y-5 w-full">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-100 pb-5">
-          <div>
-            <div className="flex items-center gap-2">
-              <FileText className="w-5 h-5 text-[#1b365d]" />
-              <h2 className="text-xl font-black text-slate-900 tracking-tight">
-                Master Quality Records Register ({displayedMasterRecords.length} Shown)
-              </h2>
-            </div>
-            <p className="text-xs font-semibold text-slate-500 mt-1">
-              Top quality records and format index
-            </p>
-          </div>
-
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-            {/* Search Input */}
-            <div className="relative min-w-[240px]">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4" />
-              <input
-                type="text"
-                value={tableSearchQuery}
-                onChange={(e) => setTableSearchQuery(e.target.value)}
-                placeholder="Search ref or description…"
-                className="w-full pl-10 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#1b365d] focus:bg-white transition-all"
-              />
-            </div>
-
-            {/* Department Selector */}
-            <select
-              value={selectedDeptTab}
-              onChange={(e) => setSelectedDeptTab(e.target.value)}
-              className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-extrabold text-slate-700 focus:outline-none focus:border-[#1b365d] cursor-pointer"
-            >
-              <option value="all">All Departments</option>
-              {QUALITY_CATEGORIES.map((cat) => (
-                <option key={cat.id} value={cat.id}>
-                  {cat.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        {/* Master Data Table (Only 3 rows by default) */}
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs font-semibold text-slate-700 border-collapse">
-            <thead>
-              <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
-                <th className="py-3 px-4 w-16">Sr #</th>
-                <th className="py-3 px-4 w-36">Reference No</th>
-                <th className="py-3 px-4">Format Description</th>
-                <th className="py-3 px-4 w-44">Department</th>
-                <th className="py-3 px-4 text-center w-24">Revision</th>
-                <th className="py-3 px-4 text-center w-28">Rev Date</th>
-                <th className="py-3 px-4 text-center w-32">Retention</th>
-                <th className="py-3 px-4 text-right w-28">Action</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {displayedMasterRecords.length === 0 ? (
-                <tr>
-                  <td colSpan={8} className="py-8 text-center text-slate-400 font-bold">
-                    No matching quality records found.
-                  </td>
-                </tr>
-              ) : (
-                displayedMasterRecords.map(({ record, categoryName }) => (
-                  <tr
-                    key={`${categoryName}-${record.refNo}-${record.srNo}`}
-                    className="hover:bg-slate-50/80 transition-colors group cursor-pointer"
-                    onClick={() => onOpenRecordModal(record, categoryName)}
-                  >
-                    <td className="py-3.5 px-4 font-bold text-slate-400">
-                      #{String(record.srNo).padStart(2, "0")}
-                    </td>
-                    <td className="py-3.5 px-4 font-extrabold text-[#1b365d]">
-                      <span className="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 group-hover:bg-[#1b365d] group-hover:text-white transition-colors">
-                        {record.refNo}
-                      </span>
-                    </td>
-                    <td className="py-3.5 px-4 font-extrabold text-slate-900 group-hover:text-[#1b365d] transition-colors">
-                      {record.description}
-                    </td>
-                    <td className="py-3.5 px-4 font-semibold text-slate-500">
-                      {categoryName}
-                    </td>
-                    <td className="py-3.5 px-4 text-center font-bold text-slate-700">
-                      Rev {record.revisionNo}
-                    </td>
-                    <td className="py-3.5 px-4 text-center font-semibold text-slate-500">
-                      {record.revDate}
-                    </td>
-                    <td className="py-3.5 px-4 text-center">
-                      <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-100 text-[10px] font-extrabold">
-                        {record.retentionPeriod}
-                      </span>
-                    </td>
-                    <td className="py-3.5 px-4 text-right">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onOpenRecordModal(record, categoryName);
-                        }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-[#1b365d] text-slate-700 hover:text-white font-bold transition-all text-[11px]"
-                      >
-                        <Eye size={13} /> View
-                      </button>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Toggle View More/Less */}
-        <div className="pt-2 text-center border-t border-slate-100">
-          <button
-            type="button"
-            onClick={() => setShowAllMasterRecords((v) => !v)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200/80 text-slate-700 text-xs font-extrabold transition-all"
+      ) : (
+        <>
+          <section
+            className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6 gap-4"
+            data-tour-id="dash-kpis"
           >
-            {showAllMasterRecords ? (
-              <>
-                <ChevronUp size={14} /> Show Only Top 3 Records
-              </>
-            ) : (
-              <>
-                <ChevronDown size={14} /> View All {allMasterRecords.length} Master Records
-              </>
-            )}
-          </button>
-        </div>
-      </section>
+            <KpiCard
+              label="Heats logged"
+              value={String(heatsLogged)}
+              hint={periodLabel}
+              icon={Flame}
+              onClick={() => navigate("/production/heat-report")}
+            />
+            <KpiCard
+              label="Good casting"
+              value={formatKg(goodCastingKg)}
+              hint={periodLabel}
+              icon={TrendingUp}
+              onClick={() => navigate("/production/heat-report")}
+            />
+            <KpiCard
+              label="Plan attainment"
+              value={planAttainment == null ? "—" : `${planAttainment}%`}
+              hint={periodLabel}
+              icon={CheckCircle2}
+              onClick={() => navigate("/production/daily-plan")}
+            />
+            <KpiCard
+              label="Rejection rate"
+              value={rejectionPct == null ? "—" : `${rejectionPct}%`}
+              hint={periodLabel}
+              icon={Activity}
+              tone={rejectionPct != null && rejectionPct > 5 ? "warn" : "ok"}
+              onClick={() => navigate("/quality/daily-rejection-report")}
+            />
+            <KpiCard
+              label="Abnormal open"
+              value={String(abnormalCount)}
+              hint={periodLabel}
+              icon={AlertTriangle}
+              tone={abnormalCount > 0 ? "warn" : "ok"}
+              onClick={() => navigate("/production/abnormal-situation")}
+            />
+            <KpiCard
+              label="Scrap notes"
+              value={String(scrapNotesCount)}
+              hint={`${sandDatesCount} sand test day${sandDatesCount === 1 ? "" : "s"}`}
+              icon={BarChart3}
+              onClick={() => navigate("/production/scrap-note")}
+            />
+          </section>
+
+          <section className="grid grid-cols-1 xl:grid-cols-2 gap-5" data-tour-id="dash-panels">
+            <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-[0_4px_16px_rgba(15,23,42,0.06)]">
+              <div className="flex items-center justify-between mb-4">
+                <div>
+                  <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                    Production plan · {periodLabel}
+                  </p>
+                  <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
+                    <BarChart3 className="w-4 h-4 text-[#1b365d]" />
+                    Planned vs actual boxes
+                    {period === "all" ? (
+                      <span className="text-[10px] font-bold text-slate-400 uppercase">
+                        (monthly)
+                      </span>
+                    ) : null}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigate("/production/daily-plan")}
+                  className="text-[11px] font-bold text-[#1b365d] hover:underline inline-flex items-center gap-1"
+                >
+                  Open <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              {planSeries.length === 0 ? (
+                <EmptyChart message={`No daily production plans in the last ${periodLabel}.`} />
+              ) : (
+                <div className="h-56 flex items-end gap-3 px-1">
+                  {planSeries.map((p) => (
+                    <div key={p.date} className="flex-1 flex flex-col items-center gap-1 min-w-0">
+                      <div className="w-full h-44 flex items-end justify-center gap-1">
+                        <div
+                          className="w-[42%] rounded-t-md bg-slate-200"
+                          style={{ height: `${Math.max(4, (p.planned / maxPlan) * 100)}%` }}
+                          title={`Planned ${p.planned}`}
+                        />
+                        <div
+                          className="w-[42%] rounded-t-md bg-[#1b365d]"
+                          style={{ height: `${Math.max(4, (p.actual / maxPlan) * 100)}%` }}
+                          title={`Actual ${p.actual}`}
+                        />
+                      </div>
+                      <span className="text-[10px] font-bold text-slate-500 truncate w-full text-center">
+                        {p.label}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div className="mt-3 flex items-center gap-4 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-3 h-3 rounded-sm bg-slate-200" /> Planned
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-3 h-3 rounded-sm bg-[#1b365d]" /> Actual
+                </span>
+              </div>
+            </div>
+
+            <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-[0_4px_16px_rgba(15,23,42,0.06)]">
+              <div className="flex items-center justify-between mb-4">
+                <div>
+                  <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                    Quality · {periodLabel}
+                  </p>
+                  <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
+                    <PieChartIcon className="w-4 h-4 text-[#1b365d]" />
+                    Defect mix
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigate("/quality/daily-rejection-report")}
+                  className="text-[11px] font-bold text-[#1b365d] hover:underline inline-flex items-center gap-1"
+                >
+                  Open <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              {defectMix.length === 0 ? (
+                <EmptyChart message={`No rejection defects in the last ${periodLabel}.`} />
+              ) : (
+                <div className="space-y-2.5">
+                  {defectMix.map((d) => (
+                    <div key={d.key} className="grid grid-cols-[110px_1fr_40px] gap-2 items-center">
+                      <span className="text-[11px] font-bold text-slate-600 truncate">
+                        {d.label}
+                      </span>
+                      <div className="h-2.5 rounded-full bg-slate-100 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-gradient-to-r from-[#1b365d] to-sky-500"
+                          style={{ width: `${(d.qty / maxDefect) * 100}%` }}
+                        />
+                      </div>
+                      <span className="text-[11px] font-extrabold text-slate-800 text-right">
+                        {d.qty}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </section>
+
+          <section className="bg-white border border-slate-200/90 rounded-2xl shadow-[0_4px_16px_rgba(15,23,42,0.06)] overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                  Melts in period
+                </p>
+                <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
+                  <Flame className="w-4 h-4 text-[#1b365d]" />
+                  Heat log · {periodLabel}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => navigate("/production/heat-report")}
+                className="inline-flex items-center gap-1.5 text-xs font-bold rounded-xl px-3.5 py-2 bg-[#1b365d] text-white hover:bg-[#152c4f]"
+              >
+                Open heat report <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[800px] border-collapse">
+                <thead>
+                  <tr className="bg-slate-50">
+                    {[
+                      "Date",
+                      "Heat No.",
+                      "Grade",
+                      "C %",
+                      "Si %",
+                      "Casting kg",
+                      "Good kg",
+                      "Boxes",
+                      "Shift",
+                    ].map((h) => (
+                      <th
+                        key={h}
+                        className="border-b border-slate-200 px-3 py-2.5 text-left text-[10px] font-extrabold uppercase tracking-wider text-slate-500"
+                      >
+                        {h}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredHeatRows.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={9}
+                        className="px-4 py-10 text-center text-sm font-semibold text-slate-500"
+                      >
+                        {searchTerm.trim()
+                          ? `No heats matching “${searchTerm.trim()}”.`
+                          : `No heats in the last ${periodLabel}. Save Heat Reports to see rows here.`}
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredHeatRows.map((r, i) => (
+                      <tr
+                        key={`${r.date}-${r.shift}-${r.heatNo}-${i}`}
+                        className="odd:bg-white even:bg-slate-50/50"
+                      >
+                        <td className="border-b border-slate-100 px-3 py-2.5 text-xs font-bold text-slate-600">
+                          {formatDisplayDate(r.date)}
+                        </td>
+                        <td className="border-b border-slate-100 px-3 py-2.5 text-xs font-extrabold text-[#1b365d]">
+                          {formatHeatNo(r.heatNo, r.date) || "—"}
+                        </td>
+                        <td className="border-b border-slate-100 px-3 py-2.5 text-xs font-bold text-slate-700">
+                          {r.grade || "—"}
+                        </td>
+                        <td className="border-b border-slate-100 px-3 py-2.5 text-xs font-bold text-slate-700">
+                          {r.corrC || "—"}
+                        </td>
+                        <td className="border-b border-slate-100 px-3 py-2.5 text-xs font-bold text-slate-700">
+                          {r.corrSi || "—"}
+                        </td>
+                        <td className="border-b border-slate-100 px-3 py-2.5 text-xs font-bold text-slate-700">
+                          {r.totalCastingKgs || "—"}
+                        </td>
+                        <td className="border-b border-slate-100 px-3 py-2.5 text-xs font-bold text-slate-700">
+                          {r.goodCastingWt || "—"}
+                        </td>
+                        <td className="border-b border-slate-100 px-3 py-2.5 text-xs font-bold text-slate-700">
+                          {r.totalBox || "—"}
+                        </td>
+                        <td className="border-b border-slate-100 px-3 py-2.5 text-xs font-bold text-slate-700">
+                          {r.shift}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section>
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-sm font-black text-slate-900">Production shortcuts</h3>
+              <button
+                type="button"
+                onClick={() => onSelectCategory("production")}
+                className="text-[11px] font-bold text-[#1b365d] hover:underline inline-flex items-center gap-1"
+              >
+                All production formats <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {productionShortcuts.map((s) => (
+                <button
+                  key={s.path}
+                  type="button"
+                  onClick={() => navigate(s.path)}
+                  className="text-left bg-white border border-slate-200 rounded-2xl px-4 py-3.5 shadow-sm hover:shadow-md hover:border-[#1b365d]/30 transition-all"
+                >
+                  <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                    {s.refNo}
+                  </p>
+                  <p className="mt-1 text-sm font-extrabold text-slate-800">{s.title}</p>
+                </button>
+              ))}
+            </div>
+          </section>
+        </>
+      )}
+    </div>
+  );
+}
+
+function KpiCard({
+  label,
+  value,
+  hint,
+  icon: Icon,
+  tone = "default",
+  onClick,
+}: {
+  label: string;
+  value: string;
+  hint: string;
+  icon: typeof Flame;
+  tone?: "default" | "ok" | "warn";
+  onClick?: () => void;
+}) {
+  const valueColor =
+    tone === "warn" ? "text-amber-700" : tone === "ok" ? "text-emerald-700" : "text-[#1b365d]";
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="text-left bg-white border border-slate-200/90 rounded-2xl p-4 shadow-sm hover:shadow-md hover:border-[#1b365d]/25 transition-all"
+    >
+      <div className="flex items-center justify-between mb-2">
+        <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+          {label}
+        </p>
+        <span className="w-8 h-8 rounded-xl bg-[#eef3f9] text-[#1b365d] inline-flex items-center justify-center">
+          <Icon className="w-4 h-4" />
+        </span>
+      </div>
+      <p className={`text-2xl font-black tracking-tight ${valueColor}`}>{value}</p>
+      <p className="mt-1 text-[11px] font-semibold text-slate-500 truncate">{hint}</p>
+    </button>
+  );
+}
+
+function EmptyChart({ message }: { message: string }) {
+  return (
+    <div className="h-56 flex items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/60 px-4 text-center text-sm font-semibold text-slate-500">
+      {message}
     </div>
   );
 }

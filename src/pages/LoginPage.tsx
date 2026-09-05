@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Navigate } from "react-router-dom";
+import { Navigate, Link } from "react-router-dom";
 import {
   AlertCircle,
   Eye,
@@ -16,8 +16,8 @@ import loginHero from "../assets/login-hero.jpg";
 
 export default function LoginPage() {
   const { user, loading, login } = useAuth();
-  const [email, setEmail] = useState("admin@company.com");
-  const [password, setPassword] = useState("password123");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -199,6 +199,18 @@ export default function LoginPage() {
               support@msgtechnologies.com
             </a>
           </div>
+
+          <p className="mt-6 text-center text-[11px] font-semibold text-slate-400 leading-relaxed">
+            By signing in you agree to our{" "}
+            <Link to="/privacy" className="font-bold text-[#1b365d] hover:underline">
+              Privacy Policy
+            </Link>{" "}
+            and{" "}
+            <Link to="/terms" className="font-bold text-[#1b365d] hover:underline">
+              Terms of Use
+            </Link>
+            .
+          </p>
         </div>
       </main>
     </div>
