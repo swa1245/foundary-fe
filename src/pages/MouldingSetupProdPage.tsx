@@ -18,6 +18,9 @@ import AppDatePicker from "../components/AppDatePicker";
 import PortalSelect from "../components/PortalSelect";
 import PartMasterSelect, { formatPartLabel } from "../components/PartMasterSelect";
 import PortalStatusBanner, { PortalLoadingPanel } from "../components/PortalStatusBanner";
+import SheetTipsHelp, { SheetTipsHelpButton } from "../components/SheetTipsHelp";
+import SheetFillableCell from "../components/SheetFillableCell";
+import { useSheetColumnFill } from "../hooks/useSheetColumnFill";
 import {
   blankMouldingSetupProdHeader,
   blankMouldingSetupProdRow,
@@ -89,6 +92,18 @@ const EDIT_FIELDS = [
   "downtimeDetails",
 ] as const;
 
+const SETUP_FILL_FIELDS = [
+  "joltTime",
+  "joltSqueezeTime",
+  "airPressure",
+  "heatcodeVerification",
+  "coreSetting",
+  "mouldHardness",
+  "rejectMould",
+  "totalOkMould",
+  "downtimeDetails",
+] as const;
+
 function focusSetupCell(row: number, col: number) {
   const el = document.querySelector<HTMLInputElement>(
     `input[data-setup-row="${row}"][data-setup-col="${col}"]`
@@ -115,8 +130,28 @@ export default function MouldingSetupProdPage() {
   const [exporting, setExporting] = useState(false);
   const [status, setStatus] = useState("");
   const [statusType, setStatusType] = useState<"success" | "error" | "saving">("success");
+  const [helpOpen, setHelpOpen] = useState(false);
 
   const orgTitle = user?.organizationName || "Foundary";
+
+  const flashFillStatus = useCallback((message: string) => {
+    setStatus(message);
+    setStatusType("success");
+    window.setTimeout(() => setStatus(""), 2500);
+  }, []);
+
+  const {
+    selFields,
+    isSelected,
+    selectCell,
+    onFillKeyDown,
+    fillFieldsDown,
+    fieldsForFill,
+  } = useSheetColumnFill({
+    fillableFields: SETUP_FILL_FIELDS,
+    setRows,
+    onStatus: flashFillStatus,
+  });
 
   const loadDates = useCallback(async () => {
     try {
@@ -424,6 +459,7 @@ export default function MouldingSetupProdPage() {
           countLabel={`${rows.length} row${rows.length === 1 ? "" : "s"}`}
           actions={
             <div className="flex flex-wrap items-center gap-2">
+              <SheetTipsHelpButton onClick={() => setHelpOpen(true)} />
               <button
                 type="button"
                 onClick={() => navigate("/")}
@@ -755,25 +791,50 @@ export default function MouldingSetupProdPage() {
                                 onSelect={(p) => updateRow(index, "partNameNo", formatPartLabel(p))}
                               />
                             ) : (
-                              <input
-                                type="text"
-                                inputMode={
-                                  field === "heatcodeVerification" ||
-                                  field === "coreSetting" ||
-                                  field === "downtimeDetails"
-                                    ? "text"
-                                    : "decimal"
+                              <SheetFillableCell
+                                selected={isSelected(index, field)}
+                                showFill={index < rows.length - 1}
+                                onFill={() =>
+                                  fillFieldsDown(index, fieldsForFill(index, field))
                                 }
-                                data-setup-row={index}
-                                data-setup-col={colIndex}
-                                value={row[field]}
-                                onChange={(e) => updateRow(index, field, e.target.value)}
-                                onKeyDown={(e) => handleCellKeyDown(e, index, colIndex)}
-                                className={`${inputBase} ${
-                                  field === "downtimeDetails" ? "text-left" : "text-center"
-                                }`}
-                                placeholder="—"
-                              />
+                                fillTitle={
+                                  isSelected(index, field) && selFields.length > 1
+                                    ? `Fill ${selFields.length} selected columns down (Ctrl+D)`
+                                    : "Fill down (Ctrl+D)"
+                                }
+                              >
+                                <input
+                                  type="text"
+                                  inputMode={
+                                    field === "heatcodeVerification" ||
+                                    field === "coreSetting" ||
+                                    field === "downtimeDetails"
+                                      ? "text"
+                                      : "decimal"
+                                  }
+                                  data-setup-row={index}
+                                  data-setup-col={colIndex}
+                                  value={row[field]}
+                                  onChange={(e) => updateRow(index, field, e.target.value)}
+                                  onMouseDown={(e) => selectCell(index, field, e)}
+                                  onKeyDown={(e) => {
+                                    onFillKeyDown(e, index, field);
+                                    if (
+                                      (e.ctrlKey || e.metaKey) &&
+                                      (e.key === "d" ||
+                                        e.key === "D" ||
+                                        e.key === "ArrowDown")
+                                    ) {
+                                      return;
+                                    }
+                                    handleCellKeyDown(e, index, colIndex);
+                                  }}
+                                  className={`${inputBase} pr-6 ${
+                                    field === "downtimeDetails" ? "text-left" : "text-center"
+                                  }`}
+                                  placeholder="—"
+                                />
+                              </SheetFillableCell>
                             )}
                           </td>
                         ))}
@@ -809,6 +870,12 @@ export default function MouldingSetupProdPage() {
           </div>
         )}
       </div>
+
+      <SheetTipsHelp
+        open={helpOpen}
+        onClose={() => setHelpOpen(false)}
+        title="Moulding setup sheet tips"
+      />
 
       {deleteOpen ? (
         <div

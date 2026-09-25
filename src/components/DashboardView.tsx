@@ -293,7 +293,10 @@ export default function DashboardView({ user, onSelectCategory }: Props) {
           `${b.entry.date}-${b.entry.shift}`.localeCompare(`${a.entry.date}-${a.entry.shift}`)
         );
         for (const s of sheets) {
-          heatCount += s.rows.length;
+          const uniqueHeats = new Set(
+            s.rows.map((r) => String(r.heatNo || "").trim()).filter(Boolean)
+          );
+          heatCount += uniqueHeats.size;
           goodKg += s.rows.reduce((sum, r) => sum + num(r.goodCastingWt), 0);
         }
         for (const s of newestFirst) {
@@ -728,10 +731,10 @@ export default function DashboardView({ user, onSelectCategory }: Props) {
                           {r.grade || "—"}
                         </td>
                         <td className="border-b border-slate-100 px-3 py-2.5 text-xs font-bold text-slate-700">
-                          {r.corrC || "—"}
+                          {r.reqC || "—"}
                         </td>
                         <td className="border-b border-slate-100 px-3 py-2.5 text-xs font-bold text-slate-700">
-                          {r.corrSi || "—"}
+                          {r.reqSi || "—"}
                         </td>
                         <td className="border-b border-slate-100 px-3 py-2.5 text-xs font-bold text-slate-700">
                           {r.totalCastingKgs || "—"}

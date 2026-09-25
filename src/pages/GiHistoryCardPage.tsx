@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
@@ -41,6 +41,7 @@ import {
   type GiHistoryHeader,
   type GiHistoryRow,
 } from "../api/giHistoryCard";
+import { getMasterList, type MasterListRow } from "../api/masterLists";
 
 function parseDateString(value: string): Date | null {
   const raw = String(value || "").trim();
@@ -88,9 +89,43 @@ export default function GiHistoryCardPage() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [status, setStatus] = useState("");
   const [statusType, setStatusType] = useState<"success" | "error" | "saving">("success");
+  const [gaugeRows, setGaugeRows] = useState<MasterListRow[]>([]);
 
   const orgTitle = user?.organizationName || "Foundary";
   const orgAddress = user?.organizationAddress || "";
+
+  const gaugeOptions = useMemo(() => {
+    const seen = new Set<string>();
+    const opts: { value: string; label: string; secondary?: string }[] = [];
+    for (const row of gaugeRows) {
+      const name = String(row.description || "").trim();
+      if (!name) continue;
+      const key = name.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const code = String(row.codeNo || "").trim();
+      opts.push({
+        value: name,
+        label: name,
+        secondary: code || undefined,
+      });
+    }
+    return opts;
+  }, [gaugeRows]);
+
+  const applyGaugeSelection = (name: string) => {
+    const pick = gaugeRows.find(
+      (r) => String(r.description || "").trim().toLowerCase() === name.trim().toLowerCase()
+    );
+    setHeader((prev) => ({
+      ...prev,
+      instrumentName: name,
+      codeNo: String(pick?.codeNo || prev.codeNo || "").trim() || prev.codeNo,
+      calibrationFreq: pick?.freqDays
+        ? `${String(pick.freqDays).trim()} days`
+        : prev.calibrationFreq,
+    }));
+  };
 
   const loadCards = useCallback(async () => {
     try {
@@ -98,6 +133,12 @@ export default function GiHistoryCardPage() {
     } catch (err) {
       console.error(err);
     }
+  }, []);
+
+  useEffect(() => {
+    void getMasterList("gauges-measuring")
+      .then((data) => setGaugeRows(data.rows || []))
+      .catch((err) => console.error(err));
   }, []);
 
   const loadCard = useCallback(async (codeNo: string) => {
@@ -384,12 +425,18 @@ export default function GiHistoryCardPage() {
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 p-4 border-b border-slate-200">
               <div className="lg:col-span-2">
                 <label className={fieldLabel}>Gauges / Instrument Name</label>
-                <input
-                  type="text"
+                <PortalSelect
                   value={header.instrumentName}
-                  onChange={(e) => updateHeader("instrumentName", e.target.value)}
-                  className={inputBase}
-                  placeholder="Instrument name"
+                  onChange={applyGaugeSelection}
+                  options={gaugeOptions}
+                  placeholder={
+                    gaugeOptions.length
+                      ? "Select from Gauges & Measuring Instruments list"
+                      : "No gauges in Master List yet"
+                  }
+                  searchable
+                  className="w-full"
+                  menuTitle="Gauges / Instruments"
                 />
               </div>
               <div>

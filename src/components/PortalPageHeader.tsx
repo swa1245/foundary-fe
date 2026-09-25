@@ -18,7 +18,7 @@ export default function PortalPageHeader({
 }: Props) {
   return (
     <header className="bg-white border border-slate-200/80 rounded-2xl px-5 py-4 sm:px-6 sm:py-5 shadow-[0_1px_3px_rgba(15,23,42,0.05)]">
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
         <div className="flex items-center gap-3.5 min-w-0">
           <div className="w-11 h-11 rounded-xl bg-[#1b365d] text-white flex items-center justify-center shrink-0 shadow-sm">
             {Icon ? <Icon className="w-5 h-5" strokeWidth={2.3} /> : null}
@@ -36,7 +36,7 @@ export default function PortalPageHeader({
         </div>
 
         {(actions || countLabel) && (
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full lg:w-auto shrink-0">
+          <div className="flex flex-wrap items-center gap-2 w-full min-w-0 xl:w-auto">
             {actions}
             {countLabel ? (
               <span className="inline-flex items-center justify-center px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 text-[11px] font-bold text-slate-600">
@@ -51,7 +51,7 @@ export default function PortalPageHeader({
 }
 
 export const PORTAL_PAGE_CLASS =
-  "font-jakarta text-slate-800 p-4 sm:p-6 pb-10 max-w-[1600px] mx-auto w-full space-y-6";
+  "font-jakarta text-slate-800 p-4 sm:p-6 pb-10 max-w-[1600px] mx-auto w-full min-w-0 space-y-6";
 
 export const PORTAL_SECTION_TITLE_CLASS =
   "flex items-center gap-2.5 text-sm font-extrabold text-slate-800";

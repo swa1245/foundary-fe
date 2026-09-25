@@ -17,6 +17,9 @@ import PortalPageHeader, { PORTAL_PAGE_CLASS } from "../components/PortalPageHea
 import AppDatePicker from "../components/AppDatePicker";
 import PortalSelect from "../components/PortalSelect";
 import PortalStatusBanner, { PortalLoadingPanel } from "../components/PortalStatusBanner";
+import SheetTipsHelp, { SheetTipsHelpButton } from "../components/SheetTipsHelp";
+import SheetFillableCell from "../components/SheetFillableCell";
+import { useSheetColumnFill } from "../hooks/useSheetColumnFill";
 import {
   blankSgLadleLiningHeader,
   blankSgLadleLiningRow,
@@ -79,6 +82,8 @@ const EDIT_FIELDS = [
   "signBy",
 ] as const;
 
+const FILLABLE_FIELDS = EDIT_FIELDS;
+
 /** Nav cols: inspectionDate(0) + EDIT_FIELDS */
 const NAV_COL_COUNT = 1 + EDIT_FIELDS.length;
 
@@ -112,6 +117,7 @@ export default function SgLadleLiningPage() {
   const [exporting, setExporting] = useState(false);
   const [status, setStatus] = useState("");
   const [statusType, setStatusType] = useState<"success" | "error" | "saving">("success");
+  const [helpOpen, setHelpOpen] = useState(false);
 
   const orgTitle = user?.organizationName || "Foundary";
 
@@ -254,13 +260,29 @@ export default function SgLadleLiningPage() {
     focusSgCell(nextRow, nextCol);
   };
 
+  const {
+    isSelected,
+    selectCell,
+    fillFieldsDown,
+    fieldsForFill,
+    onFillKeyDown,
+  } = useSheetColumnFill({
+    fillableFields: FILLABLE_FIELDS,
+    setRows,
+    onStatus: (msg) => {
+      setStatus(msg);
+      setStatusType("success");
+      window.setTimeout(() => setStatus(""), 2500);
+    },
+  });
+
   const handleExport = async () => {
     setExporting(true);
     try {
       await exportFormalExcel({
         companyName: orgTitle,
         title: "SG Treatment Ladle Lining History Card",
-        formRef: header.docRef.trim() || "MF/PROD/F-06",
+        formRef: header.docRef.trim() || undefined,
         meta: [
           { label: "Date", value: formatDisplayDate(filterDate) },
           { label: "Ref. No.", value: header.docRef.trim() || "—" },
@@ -407,6 +429,7 @@ export default function SgLadleLiningPage() {
           countLabel={`${rows.length} row${rows.length === 1 ? "" : "s"}`}
           actions={
             <div className="flex flex-wrap items-center gap-2">
+              <SheetTipsHelpButton onClick={() => setHelpOpen(true)} />
               <button
                 type="button"
                 onClick={() => navigate("/")}
@@ -697,20 +720,32 @@ export default function SgLadleLiningPage() {
                           const colIndex = fi + 1;
                           return (
                             <td key={field} className={td}>
-                              <input
-                                type="text"
-                                data-sg-row={index}
-                                data-sg-col={colIndex}
-                                value={row[field]}
-                                onChange={(e) => updateRow(index, field, e.target.value)}
-                                onKeyDown={(e) => handleCellKeyDown(e, index, colIndex)}
-                                className={`${inputBase} ${
-                                  field === "remark" || field === "overallCondition"
-                                    ? "text-left"
-                                    : "text-center"
-                                }`}
-                                placeholder="—"
-                              />
+                              <SheetFillableCell
+                                selected={isSelected(index, field)}
+                                showFill={index < rows.length - 1}
+                                fillTitle="Fill down (Ctrl+D)"
+                                onFill={() => fillFieldsDown(index, fieldsForFill(index, field))}
+                              >
+                                <input
+                                  type="text"
+                                  data-sg-row={index}
+                                  data-sg-col={colIndex}
+                                  value={row[field]}
+                                  onChange={(e) => updateRow(index, field, e.target.value)}
+                                  onMouseDown={(e) => selectCell(index, field, e)}
+                                  onKeyDown={(e) => {
+                                    onFillKeyDown(e, index, field);
+                                    handleCellKeyDown(e, index, colIndex);
+                                  }}
+                                  className={`${inputBase} pr-6 ${
+                                    field === "remark" || field === "overallCondition"
+                                      ? "text-left"
+                                      : "text-center"
+                                  }`}
+                                  placeholder="—"
+                                  title="Ctrl+click multi-select · Shift+click range · Ctrl+D fill"
+                                />
+                              </SheetFillableCell>
                             </td>
                           );
                         })}
@@ -733,6 +768,12 @@ export default function SgLadleLiningPage() {
           </div>
         )}
       </div>
+
+      <SheetTipsHelp
+        open={helpOpen}
+        onClose={() => setHelpOpen(false)}
+        title="Sheet tips"
+      />
 
       {deleteOpen ? (
         <div

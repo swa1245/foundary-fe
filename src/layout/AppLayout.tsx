@@ -30,6 +30,7 @@ const CATEGORY_ICONS: Record<string, LucideIcon> = {
   "hr-training": GraduationCap,
   "quality-control": CheckCircle,
   production: Factory,
+  "master-list": LayoutGrid,
   "part-master": Database,
   inventory: Warehouse,
   store: Package,
@@ -83,7 +84,7 @@ export default function AppLayout({
 
   return (
     <div className="flex h-screen bg-gray-250 overflow-hidden">
-      <aside className="w-[272px] bg-white text-slate-800 h-screen flex flex-col border-r border-slate-200/80 relative z-30 shrink-0 font-jakarta">
+      <aside className="foundry-side w-[272px] bg-white text-slate-800 h-screen flex flex-col border-r border-slate-200/80 relative z-30 shrink-0 font-jakarta">
         <div className="px-4 pt-4 pb-3 shrink-0" data-tour-id="sidebar-brand">
           <div className="flex items-center gap-3 px-2.5 py-2.5 rounded-2xl bg-white border border-slate-200/80 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
             <div className="p-2 bg-[#1b365d] text-white rounded-xl shadow-sm shrink-0">
@@ -236,7 +237,7 @@ export default function AppLayout({
         </div>
       </aside>
 
-      <main className="flex-1 overflow-auto bg-gray-250">{children}</main>
+      <main className="foundry-main flex-1 min-w-0 overflow-auto bg-gray-250">{children}</main>
       <SidebarOnboardingTour onSelectCategory={onSelectCategory} />
     </div>
   );

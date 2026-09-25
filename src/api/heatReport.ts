@@ -71,9 +71,7 @@ export type HeatSavedEntry = {
 export const HEAT_ROW_FIELDS = [
   "heatNo",
   "grade",
-  "cavity",
   "partNames",
-  "castingWt",
   "pig",
   "crca",
   "rr",
@@ -91,20 +89,17 @@ export const HEAT_ROW_FIELDS = [
   "furnaceStartTime",
   "furnaceEndTime",
   "timeTaken",
-  "unitConsumption",
   "firstBoxTemp",
   "lastBoxTemp",
   "totalBox",
-  "qtyPerBox",
+  "cavity",
+  "castingWt",
   "totalCastingKgs",
   "goodCastingWt",
   "totalWt",
   "reqCe",
   "reqC",
   "reqSi",
-  "corrCe",
-  "corrC",
-  "corrSi",
   "testBar",
   "remark",
 ] as const;
@@ -132,7 +127,7 @@ function parseQty(raw: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-/** Total Casting (Kgs) = Total Box × Cavity */
+/** Total Casting = Total Box × Cavity */
 export function computeTotalCastingKgs(
   row: Pick<HeatRow, "totalBox" | "cavity">
 ): string {
@@ -148,7 +143,7 @@ export function computeTotalCastingKgs(
   return String(product);
 }
 
-/** Good Casting Wt. = Total Casting (Kgs) × Casting WT */
+/** Good Casting Wt. = Total Casting × Casting WT */
 export function computeGoodCastingWt(
   totalCastingKgs: string,
   castingWt: string

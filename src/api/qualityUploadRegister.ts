@@ -8,7 +8,9 @@ const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 export type QualityUploadRegisterKey =
   | "process_card"
   | "microstructure"
-  | "tensile_external";
+  | "tensile_external"
+  | "test_certificate"
+  | "statistical_process_control";
 
 export type QualityUploadRow = {
   id?: number;
@@ -20,25 +22,32 @@ export type QualityUploadRow = {
 /** Relative path under `/foundary/{org-slug}/…` */
 export const QUALITY_UPLOAD_REGISTERS: Record<
   QualityUploadRegisterKey,
-  { title: string; refNo: string; subtitle: string; relativeFolder: string }
+  { title: string; subtitle: string; relativeFolder: string }
 > = {
   process_card: {
     title: "Process Card",
-    refNo: "MF/QC/F-11",
     subtitle: "Upload received process cards",
     relativeFolder: "quality/process-card",
   },
   microstructure: {
     title: "Microstructure Report & Micro piece",
-    refNo: "MF/QC/F-21",
     subtitle: "Upload microstructure reports / micro pieces",
     relativeFolder: "quality/microstructure",
   },
   tensile_external: {
     title: "Tensile report External",
-    refNo: "MF/QC/F-23",
     subtitle: "Upload external tensile reports",
     relativeFolder: "quality/tensile-external",
+  },
+  test_certificate: {
+    title: "Test Certificate (soft copy)",
+    subtitle: "Upload soft-copy test certificates",
+    relativeFolder: "quality/test-certificate",
+  },
+  statistical_process_control: {
+    title: "Statistical Process Control",
+    subtitle: "Upload SPC soft copies / charts",
+    relativeFolder: "quality/statistical-process-control",
   },
 };
 

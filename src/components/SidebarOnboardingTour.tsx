@@ -42,7 +42,8 @@ const CATEGORY_BLURBS: Record<string, string> = {
     "QC formats — inspection, hardness, calibration, rejection, and audit reports.",
   production:
     "Shop-floor production — heat report, moulding, sand testing, pattern, and scrap notes.",
-  "part-master": "Part master data — core boxes, patterns, casting and bunch weights.",
+  "part-master": "Part master — patterns and core boxes (paginated list).",
+  "master-list": "Master lists — formats, gauges, drawings, equipment, and document issue.",
   inventory: "Inward register, part store, and dispatch for foundry stock.",
   purchase: "Purchase and supplier assessment / monitoring formats (admin).",
   store: "Daily stock, material issue, min-max levels, shelf life, and quarantine.",

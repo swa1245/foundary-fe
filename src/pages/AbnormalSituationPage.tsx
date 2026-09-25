@@ -17,6 +17,9 @@ import AppDatePicker from "../components/AppDatePicker";
 import PortalSelect from "../components/PortalSelect";
 import PortalDocRefInput from "../components/PortalDocRefInput";
 import PortalStatusBanner, { PortalLoadingPanel } from "../components/PortalStatusBanner";
+import SheetTipsHelp, { SheetTipsHelpButton } from "../components/SheetTipsHelp";
+import SheetFillableCell from "../components/SheetFillableCell";
+import { useSheetColumnFill } from "../hooks/useSheetColumnFill";
 import {
   blankAbnormalHeader,
   blankAbnormalRow,
@@ -80,6 +83,8 @@ const TEXT_FIELDS = [
   "responsibility",
 ] as const;
 
+const FILLABLE_FIELDS = TEXT_FIELDS;
+
 /** date(0) + TEXT_FIELDS */
 const NAV_COL_COUNT = 1 + TEXT_FIELDS.length;
 
@@ -108,6 +113,7 @@ export default function AbnormalSituationPage() {
   const [exporting, setExporting] = useState(false);
   const [status, setStatus] = useState("");
   const [statusType, setStatusType] = useState<"success" | "error" | "saving">("success");
+  const [helpOpen, setHelpOpen] = useState(false);
 
   const orgName = user?.organizationName || "Foundary";
 
@@ -257,6 +263,22 @@ export default function AbnormalSituationPage() {
     focusAsrCell(nextRow, nextCol);
   };
 
+  const {
+    isSelected,
+    selectCell,
+    fillFieldsDown,
+    fieldsForFill,
+    onFillKeyDown,
+  } = useSheetColumnFill({
+    fillableFields: FILLABLE_FIELDS,
+    setRows,
+    onStatus: (msg) => {
+      setStatus(msg);
+      setStatusType("success");
+      window.setTimeout(() => setStatus(""), 2500);
+    },
+  });
+
   const handleExport = async () => {
     const month = String(header.monthKey || filterMonth).trim();
     setExporting(true);
@@ -396,6 +418,7 @@ export default function AbnormalSituationPage() {
           countLabel={`${rows.length} entr${rows.length === 1 ? "y" : "ies"}`}
           actions={
             <div className="flex flex-wrap items-center gap-2">
+              <SheetTipsHelpButton onClick={() => setHelpOpen(true)} />
               <button
                 type="button"
                 onClick={() => navigate("/")}
@@ -574,25 +597,37 @@ export default function AbnormalSituationPage() {
                         </td>
                         {TEXT_FIELDS.map((field, fi) => (
                           <td key={field} className={td}>
-                            <input
-                              data-asr-row={index}
-                              data-asr-col={1 + fi}
-                              value={row[field]}
-                              onChange={(e) => updateRow(index, field, e.target.value)}
-                              onKeyDown={(e) => handleCellKeyDown(e, index, 1 + fi)}
-                              className={inputBase}
-                              placeholder={
-                                field === "situation"
-                                  ? "Situation"
-                                  : field === "rootCause"
-                                    ? "Root cause"
-                                    : field === "actionPlan"
-                                      ? "Action plan"
-                                      : field === "targetText"
-                                        ? "Target"
-                                        : "Responsibility"
-                              }
-                            />
+                            <SheetFillableCell
+                              selected={isSelected(index, field)}
+                              showFill={index < rows.length - 1}
+                              fillTitle="Fill down (Ctrl+D)"
+                              onFill={() => fillFieldsDown(index, fieldsForFill(index, field))}
+                            >
+                              <input
+                                data-asr-row={index}
+                                data-asr-col={1 + fi}
+                                value={row[field]}
+                                onChange={(e) => updateRow(index, field, e.target.value)}
+                                onMouseDown={(e) => selectCell(index, field, e)}
+                                onKeyDown={(e) => {
+                                  onFillKeyDown(e, index, field);
+                                  handleCellKeyDown(e, index, 1 + fi);
+                                }}
+                                className={`${inputBase} pr-6`}
+                                placeholder={
+                                  field === "situation"
+                                    ? "Situation"
+                                    : field === "rootCause"
+                                      ? "Root cause"
+                                      : field === "actionPlan"
+                                        ? "Action plan"
+                                        : field === "targetText"
+                                          ? "Target"
+                                          : "Responsibility"
+                                }
+                                title="Ctrl+click multi-select · Shift+click range · Ctrl+D fill"
+                              />
+                            </SheetFillableCell>
                           </td>
                         ))}
                         <td className={`${td} text-center`}>
@@ -614,6 +649,12 @@ export default function AbnormalSituationPage() {
           </div>
         )}
       </div>
+
+      <SheetTipsHelp
+        open={helpOpen}
+        onClose={() => setHelpOpen(false)}
+        title="Sheet tips"
+      />
 
       {deleteOpen ? (
         <div

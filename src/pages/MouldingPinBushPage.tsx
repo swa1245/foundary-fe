@@ -17,6 +17,9 @@ import PortalPageHeader, { PORTAL_PAGE_CLASS } from "../components/PortalPageHea
 import AppDatePicker from "../components/AppDatePicker";
 import PortalSelect from "../components/PortalSelect";
 import PortalStatusBanner, { PortalLoadingPanel } from "../components/PortalStatusBanner";
+import SheetTipsHelp, { SheetTipsHelpButton } from "../components/SheetTipsHelp";
+import SheetFillableCell from "../components/SheetFillableCell";
+import { useSheetColumnFill } from "../hooks/useSheetColumnFill";
 import {
   blankMouldingPinBushHeader,
   blankMouldingPinBushRow,
@@ -78,6 +81,8 @@ const metaLabel =
 const metaValue = "border border-slate-300 px-2 py-1.5 align-middle";
 
 const GAUGE_KEYS = [...BUSH_FIELDS, ...PIN_FIELDS].map((f) => f.key);
+type PinBushFillField = GaugeKey | "remarks";
+const PINBUSH_FILL_FIELDS: readonly PinBushFillField[] = [...GAUGE_KEYS, "remarks"];
 /** box(0) + 6 gauges + inspDate + remarks */
 const NAV_COL_COUNT = 1 + GAUGE_KEYS.length + 2;
 
@@ -104,8 +109,28 @@ export default function MouldingPinBushPage() {
   const [exporting, setExporting] = useState(false);
   const [status, setStatus] = useState("");
   const [statusType, setStatusType] = useState<"success" | "error" | "saving">("success");
+  const [helpOpen, setHelpOpen] = useState(false);
 
   const orgTitle = user?.organizationName || "Foundary";
+
+  const flashFillStatus = useCallback((message: string) => {
+    setStatus(message);
+    setStatusType("success");
+    window.setTimeout(() => setStatus(""), 2500);
+  }, []);
+
+  const {
+    selFields,
+    isSelected,
+    selectCell,
+    onFillKeyDown,
+    fillFieldsDown,
+    fieldsForFill,
+  } = useSheetColumnFill<PinBushFillField, MouldingPinBushRow>({
+    fillableFields: PINBUSH_FILL_FIELDS,
+    setRows,
+    onStatus: flashFillStatus,
+  });
 
   const loadDates = useCallback(async () => {
     try {
@@ -401,6 +426,7 @@ export default function MouldingPinBushPage() {
           countLabel={`${rows.length} row${rows.length === 1 ? "" : "s"}`}
           actions={
             <div className="flex flex-wrap items-center gap-2">
+              <SheetTipsHelpButton onClick={() => setHelpOpen(true)} />
               <button
                 type="button"
                 onClick={() => navigate("/")}
@@ -677,25 +703,51 @@ export default function MouldingPinBushPage() {
                         </td>
                         {GAUGE_KEYS.map((key, gi) => {
                           const colIndex = gi + 1;
+                          const fillKey = key as PinBushFillField;
                           const val = row[key as GaugeKey] || "";
                           return (
                             <td key={key} className={td}>
-                              <select
-                                data-pinbush-row={index}
-                                data-pinbush-col={colIndex}
-                                value={val}
-                                onChange={(e) =>
-                                  updateRow(index, key as GaugeKey, e.target.value)
+                              <SheetFillableCell
+                                selected={isSelected(index, fillKey)}
+                                showFill={index < rows.length - 1}
+                                onFill={() =>
+                                  fillFieldsDown(index, fieldsForFill(index, fillKey))
                                 }
-                                onKeyDown={(e) => handleCellKeyDown(e, index, colIndex)}
-                                className={statusSelectClass(val)}
+                                fillTitle={
+                                  isSelected(index, fillKey) && selFields.length > 1
+                                    ? `Fill ${selFields.length} selected columns down (Ctrl+D)`
+                                    : "Fill down (Ctrl+D)"
+                                }
                               >
-                                {CHECK_STATUS_OPTIONS.map((o) => (
-                                  <option key={o.value || "blank"} value={o.value}>
-                                    {o.label}
-                                  </option>
-                                ))}
-                              </select>
+                                <select
+                                  data-pinbush-row={index}
+                                  data-pinbush-col={colIndex}
+                                  value={val}
+                                  onChange={(e) =>
+                                    updateRow(index, key as GaugeKey, e.target.value)
+                                  }
+                                  onMouseDown={(e) => selectCell(index, fillKey, e)}
+                                  onKeyDown={(e) => {
+                                    onFillKeyDown(e, index, fillKey);
+                                    if (
+                                      (e.ctrlKey || e.metaKey) &&
+                                      (e.key === "d" ||
+                                        e.key === "D" ||
+                                        e.key === "ArrowDown")
+                                    ) {
+                                      return;
+                                    }
+                                    handleCellKeyDown(e, index, colIndex);
+                                  }}
+                                  className={`${statusSelectClass(val)} pr-6`}
+                                >
+                                  {CHECK_STATUS_OPTIONS.map((o) => (
+                                    <option key={o.value || "blank"} value={o.value}>
+                                      {o.label}
+                                    </option>
+                                  ))}
+                                </select>
+                              </SheetFillableCell>
                             </td>
                           );
                         })}
@@ -721,18 +773,41 @@ export default function MouldingPinBushPage() {
                           />
                         </td>
                         <td className={td}>
-                          <input
-                            type="text"
-                            data-pinbush-row={index}
-                            data-pinbush-col={2 + GAUGE_KEYS.length}
-                            value={row.remarks}
-                            onChange={(e) => updateRow(index, "remarks", e.target.value)}
-                            onKeyDown={(e) =>
-                              handleCellKeyDown(e, index, 2 + GAUGE_KEYS.length)
+                          <SheetFillableCell
+                            selected={isSelected(index, "remarks")}
+                            showFill={index < rows.length - 1}
+                            onFill={() =>
+                              fillFieldsDown(index, fieldsForFill(index, "remarks"))
                             }
-                            className={`${inputBase} text-left`}
-                            placeholder="—"
-                          />
+                            fillTitle={
+                              isSelected(index, "remarks") && selFields.length > 1
+                                ? `Fill ${selFields.length} selected columns down (Ctrl+D)`
+                                : "Fill down (Ctrl+D)"
+                            }
+                          >
+                            <input
+                              type="text"
+                              data-pinbush-row={index}
+                              data-pinbush-col={2 + GAUGE_KEYS.length}
+                              value={row.remarks}
+                              onChange={(e) => updateRow(index, "remarks", e.target.value)}
+                              onMouseDown={(e) => selectCell(index, "remarks", e)}
+                              onKeyDown={(e) => {
+                                onFillKeyDown(e, index, "remarks");
+                                if (
+                                  (e.ctrlKey || e.metaKey) &&
+                                  (e.key === "d" ||
+                                    e.key === "D" ||
+                                    e.key === "ArrowDown")
+                                ) {
+                                  return;
+                                }
+                                handleCellKeyDown(e, index, 2 + GAUGE_KEYS.length);
+                              }}
+                              className={`${inputBase} pr-6 text-left`}
+                              placeholder="—"
+                            />
+                          </SheetFillableCell>
                         </td>
                         <td className={`${td} text-center print:hidden`}>
                           <button
@@ -766,6 +841,12 @@ export default function MouldingPinBushPage() {
           </div>
         )}
       </div>
+
+      <SheetTipsHelp
+        open={helpOpen}
+        onClose={() => setHelpOpen(false)}
+        title="Pin & bush sheet tips"
+      />
 
       {deleteOpen ? (
         <div

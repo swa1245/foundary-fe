@@ -26,6 +26,7 @@ const CATEGORY_MODULES: Record<string, string[]> = {
   "hr-training": ["hr"],
   "quality-control": ["quality"],
   production: ["production"],
+  "master-list": ["master_list"],
   "part-master": ["part_master"],
   inventory: ["inventory"],
   store: ["store"],
@@ -131,6 +132,10 @@ const SIDEBAR_CATEGORY_GROUPS: { label: string; categoryIds: string[] }[] = [
     categoryIds: ["production", "quality-control"],
   },
   {
+    label: "Master List",
+    categoryIds: ["master-list", "part-master"],
+  },
+  {
     label: "QMS & Planning",
     categoryIds: [
       "marketing-development",
@@ -141,7 +146,7 @@ const SIDEBAR_CATEGORY_GROUPS: { label: string; categoryIds: string[] }[] = [
   },
   {
     label: "Inventory & Store",
-    categoryIds: ["part-master", "inventory", "purchase", "store"],
+    categoryIds: ["inventory", "purchase", "store"],
   },
   {
     label: "Maintenance & Registers",

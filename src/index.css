@@ -9,6 +9,17 @@ body {
   font-family: "Plus Jakarta Sans", system-ui, sans-serif;
 }
 
+/* Medium screens and 13-inch / 14-inch laptops (about 1024–1600px) */
+@media (min-width: 1024px) and (max-width: 1600px) {
+  .foundry-side {
+    width: 216px;
+  }
+
+  .foundry-main {
+    min-width: 0;
+  }
+}
+
 .font-jakarta {
   font-family: "Plus Jakarta Sans", sans-serif;
 }

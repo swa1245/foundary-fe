@@ -1,12 +1,12 @@
 /** Shared portal form chrome — match polished Production pages (Sand Testing / Daily Plan). */
 
 export const PORTAL_TH =
-  "border border-slate-300 px-1.5 py-2 text-[10px] font-extrabold uppercase tracking-wide text-slate-700 bg-slate-50 text-center align-middle";
+  "border border-slate-500 px-1.5 py-2 text-[10px] font-extrabold uppercase tracking-wide text-slate-800 bg-slate-100 text-center align-middle";
 
-export const PORTAL_TD = "border border-slate-200 p-0.5 align-middle";
+export const PORTAL_TD = "border border-slate-400 p-0.5 align-middle bg-white";
 
 export const PORTAL_INPUT =
-  "w-full h-9 px-1.5 text-[11px] font-bold text-slate-800 bg-white outline-none focus:ring-2 focus:ring-[#1b365d]/20 rounded-lg";
+  "w-full h-9 px-1.5 text-[11px] font-bold text-slate-800 bg-white border border-slate-300 outline-none focus:ring-2 focus:ring-[#1b365d]/20 focus:border-[#1b365d]/50 rounded-md";
 
 export const PORTAL_FIELD_LABEL =
   "text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mb-1 block";

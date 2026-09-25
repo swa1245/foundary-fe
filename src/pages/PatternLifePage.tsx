@@ -16,6 +16,10 @@ import PortalPageHeader, { PORTAL_PAGE_CLASS } from "../components/PortalPageHea
 import AppDatePicker from "../components/AppDatePicker";
 import PortalSelect from "../components/PortalSelect";
 import PortalStatusBanner, { PortalLoadingPanel } from "../components/PortalStatusBanner";
+import PartMasterSelect, { formatPartLabel, type PartPick } from "../components/PartMasterSelect";
+import SheetTipsHelp, { SheetTipsHelpButton } from "../components/SheetTipsHelp";
+import SheetFillableCell from "../components/SheetFillableCell";
+import { useSheetColumnFill } from "../hooks/useSheetColumnFill";
 import {
   blankPatternLifeHeader,
   blankPatternLifeRow,
@@ -29,6 +33,28 @@ import {
   type PatternLifeHeader,
   type PatternLifeRow,
 } from "../api/patternLife";
+import { usePartMaster } from "../hooks/usePartMaster";
+import type { PartMasterRow } from "../api/partMaster";
+
+function findPartMasterRow(pick: PartPick, parts: PartMasterRow[]): PartMasterRow | undefined {
+  const number = pick.partNumber.trim().toLowerCase();
+  const name = pick.partName.trim().toLowerCase();
+  if (number) {
+    const byNumber = parts.find((p) => p.partNumber.trim().toLowerCase() === number);
+    if (byNumber) return byNumber;
+  }
+  if (name && number) {
+    const both = parts.find(
+      (p) =>
+        p.partName.trim().toLowerCase() === name && p.partNumber.trim().toLowerCase() === number
+    );
+    if (both) return both;
+  }
+  if (name) {
+    return parts.find((p) => p.partName.trim().toLowerCase() === name);
+  }
+  return undefined;
+}
 
 function parseDateString(value: string): Date | null {
   const raw = String(value || "").trim();
@@ -109,6 +135,7 @@ function cavityHighlight(
 export default function PatternLifePage() {
   const { user, loading: authLoading, logout } = useAuth();
   const navigate = useNavigate();
+  const { parts: partMasterRows } = usePartMaster();
   const [cards, setCards] = useState<PatternLifeCardSummary[]>([]);
   const [activeCode, setActiveCode] = useState("");
   const [header, setHeader] = useState<PatternLifeHeader>(() => blankPatternLifeHeader());
@@ -120,9 +147,52 @@ export default function PatternLifePage() {
   const [exporting, setExporting] = useState(false);
   const [status, setStatus] = useState("");
   const [statusType, setStatusType] = useState<"success" | "error" | "saving">("success");
+  const [helpOpen, setHelpOpen] = useState(false);
 
   const orgTitle = user?.organizationName || "Foundary";
+
+  const flashFillStatus = useCallback((message: string) => {
+    setStatus(message);
+    setStatusType("success");
+    window.setTimeout(() => setStatus(""), 2500);
+  }, []);
+
+  const {
+    selFields,
+    isSelected,
+    selectCell,
+    onFillKeyDown,
+    fillFieldsDown,
+    fieldsForFill,
+  } = useSheetColumnFill({
+    fillableFields: EDIT_FIELDS,
+    setRows,
+    onStatus: flashFillStatus,
+  });
   const cavities = parseNum(header.noOfCavities);
+
+  const applyPartSelect = useCallback(
+    (field: "usedForCasting" | "partDrawingNo", pick: PartPick) => {
+      const label = formatPartLabel(pick);
+      if (field === "usedForCasting") {
+        setHeader((prev) => ({ ...prev, usedForCasting: label }));
+        return;
+      }
+      const master = findPartMasterRow(pick, partMasterRows);
+      const cavity = String(pick.castingCavity || master?.castingCavity || "").trim();
+      setHeader((prev) => ({
+        ...prev,
+        partDrawingNo: label,
+        ...(cavity
+          ? {
+              noOfCavities: cavity,
+              jobsPerCavity: cavity,
+            }
+          : {}),
+      }));
+    },
+    [partMasterRows]
+  );
 
   const computedRows = useMemo(() => {
     let cum = 0;
@@ -446,6 +516,7 @@ export default function PatternLifePage() {
           countLabel={`${rows.length} month${rows.length === 1 ? "" : "s"}`}
           actions={
             <div className="flex flex-wrap items-center gap-2">
+              <SheetTipsHelpButton onClick={() => setHelpOpen(true)} />
               <button
                 type="button"
                 onClick={() => navigate("/")}
@@ -577,11 +648,13 @@ export default function PatternLifePage() {
             <div className="px-3 py-3 border-b border-slate-200 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 bg-slate-50/30">
               <div>
                 <label className={fieldLabel}>Used For Casting (Name)</label>
-                <input
-                  type="text"
+                <PartMasterSelect
                   value={header.usedForCasting}
-                  onChange={(e) => setHeaderField("usedForCasting", e.target.value)}
-                  className={fieldInput}
+                  show="name"
+                  onSelect={(p) => applyPartSelect("usedForCasting", p)}
+                  defaultListFilter="pattern"
+                  compact={false}
+                  placeholder="Select from Part Master"
                 />
               </div>
               <div>
@@ -600,11 +673,13 @@ export default function PatternLifePage() {
               </div>
               <div>
                 <label className={fieldLabel}>Part Drawing / Part No.</label>
-                <input
-                  type="text"
+                <PartMasterSelect
                   value={header.partDrawingNo}
-                  onChange={(e) => setHeaderField("partDrawingNo", e.target.value)}
-                  className={fieldInput}
+                  show="number"
+                  onSelect={(p) => applyPartSelect("partDrawingNo", p)}
+                  defaultListFilter="pattern"
+                  compact={false}
+                  placeholder="Select from Part Master"
                 />
               </div>
               <div>
@@ -776,29 +851,79 @@ export default function PatternLifePage() {
                           {index + 1}
                         </td>
                         <td className={td}>
-                          <input
-                            type="text"
-                            data-life-row={index}
-                            data-life-col={0}
-                            value={row.monthLabel}
-                            onChange={(e) => updateRow(index, "monthLabel", e.target.value)}
-                            onKeyDown={(e) => handleCellKeyDown(e, index, 0)}
-                            className={`${inputBase} text-center`}
-                            placeholder="e.g. Jan-26"
-                          />
+                          <SheetFillableCell
+                            selected={isSelected(index, "monthLabel")}
+                            showFill={index < rows.length - 1}
+                            onFill={() =>
+                              fillFieldsDown(index, fieldsForFill(index, "monthLabel"))
+                            }
+                            fillTitle={
+                              isSelected(index, "monthLabel") && selFields.length > 1
+                                ? `Fill ${selFields.length} selected columns down (Ctrl+D)`
+                                : "Fill down (Ctrl+D)"
+                            }
+                          >
+                            <input
+                              type="text"
+                              data-life-row={index}
+                              data-life-col={0}
+                              value={row.monthLabel}
+                              onChange={(e) => updateRow(index, "monthLabel", e.target.value)}
+                              onMouseDown={(e) => selectCell(index, "monthLabel", e)}
+                              onKeyDown={(e) => {
+                                onFillKeyDown(e, index, "monthLabel");
+                                if (
+                                  (e.ctrlKey || e.metaKey) &&
+                                  (e.key === "d" ||
+                                    e.key === "D" ||
+                                    e.key === "ArrowDown")
+                                ) {
+                                  return;
+                                }
+                                handleCellKeyDown(e, index, 0);
+                              }}
+                              className={`${inputBase} pr-6 text-center`}
+                              placeholder="e.g. Jan-26"
+                            />
+                          </SheetFillableCell>
                         </td>
                         <td className={td}>
-                          <input
-                            type="text"
-                            inputMode="decimal"
-                            data-life-row={index}
-                            data-life-col={1}
-                            value={row.qtyProduced}
-                            onChange={(e) => updateRow(index, "qtyProduced", e.target.value)}
-                            onKeyDown={(e) => handleCellKeyDown(e, index, 1)}
-                            className={`${inputBase} text-center`}
-                            placeholder="—"
-                          />
+                          <SheetFillableCell
+                            selected={isSelected(index, "qtyProduced")}
+                            showFill={index < rows.length - 1}
+                            onFill={() =>
+                              fillFieldsDown(index, fieldsForFill(index, "qtyProduced"))
+                            }
+                            fillTitle={
+                              isSelected(index, "qtyProduced") && selFields.length > 1
+                                ? `Fill ${selFields.length} selected columns down (Ctrl+D)`
+                                : "Fill down (Ctrl+D)"
+                            }
+                          >
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              data-life-row={index}
+                              data-life-col={1}
+                              value={row.qtyProduced}
+                              onChange={(e) => updateRow(index, "qtyProduced", e.target.value)}
+                              onMouseDown={(e) => selectCell(index, "qtyProduced", e)}
+                              onKeyDown={(e) => {
+                                onFillKeyDown(e, index, "qtyProduced");
+                                if (
+                                  (e.ctrlKey || e.metaKey) &&
+                                  (e.key === "d" ||
+                                    e.key === "D" ||
+                                    e.key === "ArrowDown")
+                                ) {
+                                  return;
+                                }
+                                handleCellKeyDown(e, index, 1);
+                              }}
+                              className={`${inputBase} pr-6 text-center`}
+                              placeholder="—"
+                            />
+                          </SheetFillableCell>
                         </td>
                         <td
                           className={`${td} px-2 text-center text-[12px] font-black text-[#1b365d] bg-slate-50`}
@@ -816,28 +941,80 @@ export default function PatternLifePage() {
                           {row.cumulativePerCavity || "—"}
                         </td>
                         <td className={td}>
-                          <input
-                            type="text"
-                            data-life-row={index}
-                            data-life-col={2}
-                            value={row.remarks}
-                            onChange={(e) => updateRow(index, "remarks", e.target.value)}
-                            onKeyDown={(e) => handleCellKeyDown(e, index, 2)}
-                            className={`${inputBase} text-left`}
-                            placeholder="—"
-                          />
+                          <SheetFillableCell
+                            selected={isSelected(index, "remarks")}
+                            showFill={index < rows.length - 1}
+                            onFill={() =>
+                              fillFieldsDown(index, fieldsForFill(index, "remarks"))
+                            }
+                            fillTitle={
+                              isSelected(index, "remarks") && selFields.length > 1
+                                ? `Fill ${selFields.length} selected columns down (Ctrl+D)`
+                                : "Fill down (Ctrl+D)"
+                            }
+                          >
+                            <input
+                              type="text"
+                              data-life-row={index}
+                              data-life-col={2}
+                              value={row.remarks}
+                              onChange={(e) => updateRow(index, "remarks", e.target.value)}
+                              onMouseDown={(e) => selectCell(index, "remarks", e)}
+                              onKeyDown={(e) => {
+                                onFillKeyDown(e, index, "remarks");
+                                if (
+                                  (e.ctrlKey || e.metaKey) &&
+                                  (e.key === "d" ||
+                                    e.key === "D" ||
+                                    e.key === "ArrowDown")
+                                ) {
+                                  return;
+                                }
+                                handleCellKeyDown(e, index, 2);
+                              }}
+                              className={`${inputBase} pr-6 text-left`}
+                              placeholder="—"
+                            />
+                          </SheetFillableCell>
                         </td>
                         <td className={td}>
-                          <input
-                            type="text"
-                            data-life-row={index}
-                            data-life-col={3}
-                            value={row.signPatternShop}
-                            onChange={(e) => updateRow(index, "signPatternShop", e.target.value)}
-                            onKeyDown={(e) => handleCellKeyDown(e, index, 3)}
-                            className={`${inputBase} text-center`}
-                            placeholder="—"
-                          />
+                          <SheetFillableCell
+                            selected={isSelected(index, "signPatternShop")}
+                            showFill={index < rows.length - 1}
+                            onFill={() =>
+                              fillFieldsDown(index, fieldsForFill(index, "signPatternShop"))
+                            }
+                            fillTitle={
+                              isSelected(index, "signPatternShop") && selFields.length > 1
+                                ? `Fill ${selFields.length} selected columns down (Ctrl+D)`
+                                : "Fill down (Ctrl+D)"
+                            }
+                          >
+                            <input
+                              type="text"
+                              data-life-row={index}
+                              data-life-col={3}
+                              value={row.signPatternShop}
+                              onChange={(e) =>
+                                updateRow(index, "signPatternShop", e.target.value)
+                              }
+                              onMouseDown={(e) => selectCell(index, "signPatternShop", e)}
+                              onKeyDown={(e) => {
+                                onFillKeyDown(e, index, "signPatternShop");
+                                if (
+                                  (e.ctrlKey || e.metaKey) &&
+                                  (e.key === "d" ||
+                                    e.key === "D" ||
+                                    e.key === "ArrowDown")
+                                ) {
+                                  return;
+                                }
+                                handleCellKeyDown(e, index, 3);
+                              }}
+                              className={`${inputBase} pr-6 text-center`}
+                              placeholder="—"
+                            />
+                          </SheetFillableCell>
                         </td>
                         <td className={`${td} text-center print:hidden`}>
                           <button
@@ -897,6 +1074,12 @@ export default function PatternLifePage() {
           </div>
         )}
       </div>
+
+      <SheetTipsHelp
+        open={helpOpen}
+        onClose={() => setHelpOpen(false)}
+        title="Pattern life sheet tips"
+      />
 
       {deleteOpen ? (
         <div

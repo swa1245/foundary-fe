@@ -35,6 +35,7 @@ import PortalSelect from "../components/PortalSelect";
 import HeatNoInput from "../components/HeatNoInput";
 import PartMasterSelect, { formatPartLabel } from "../components/PartMasterSelect";
 import PortalStatusBanner, { PortalLoadingPanel } from "../components/PortalStatusBanner";
+import { resolveHardnessSpecification } from "../utils/gradeHardness";
 import {
   blankHardnessHeader,
   blankHardnessRow,
@@ -520,11 +521,15 @@ export default function HardnessReportPage() {
                             });
                             setRows((prev) => {
                               const next = [...prev];
+                              const grade = match?.grade?.trim() || "";
                               next[index] = {
                                 ...next[index],
                                 itemName: formatPartLabel(p),
-                                grade: match?.grade?.trim() || "",
-                                specification: match?.hardnessSpecification?.trim() || "",
+                                grade,
+                                specification: resolveHardnessSpecification(
+                                  grade,
+                                  match?.hardnessSpecification?.trim() || ""
+                                ),
                               };
                               return next;
                             });
@@ -563,6 +568,8 @@ export default function HardnessReportPage() {
                           type="text"
                           value={row.specification}
                           onChange={(e) => updateRow(index, "specification", e.target.value)}
+                          placeholder="Auto from grade"
+                          title="Hardness specification from grade chart (BHN). Editable override allowed."
                           className={inputBase}
                         />
                       </td>

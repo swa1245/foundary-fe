@@ -19,6 +19,9 @@ import AppDatePicker from "../components/AppDatePicker";
 import PortalSelect from "../components/PortalSelect";
 import HeatNoInput from "../components/HeatNoInput";
 import PortalStatusBanner, { PortalLoadingPanel } from "../components/PortalStatusBanner";
+import SheetTipsHelp, { SheetTipsHelpButton } from "../components/SheetTipsHelp";
+import SheetFillableCell from "../components/SheetFillableCell";
+import { useSheetColumnFill } from "../hooks/useSheetColumnFill";
 import {
   blankSandRow,
   listSandTesting,
@@ -99,6 +102,8 @@ const EDIT_FIELDS = [
   "remarks",
 ] as const;
 
+const FILLABLE_FIELDS = EDIT_FIELDS;
+
 function focusSandCell(row: number, col: number) {
   const el = document.querySelector<HTMLInputElement>(
     `input[data-sand-row="${row}"][data-sand-col="${col}"]`
@@ -126,6 +131,7 @@ export default function SandTestingPage() {
   const [exporting, setExporting] = useState(false);
   const [status, setStatus] = useState("");
   const [statusType, setStatusType] = useState<"success" | "error" | "saving">("success");
+  const [helpOpen, setHelpOpen] = useState(false);
 
   const orgTitle = user?.organizationName || "Foundary";
   const defaultRowDate =
@@ -287,13 +293,29 @@ export default function SandTestingPage() {
     focusSandCell(nextRow, nextCol);
   };
 
+  const {
+    isSelected,
+    selectCell,
+    fillFieldsDown,
+    fieldsForFill,
+    onFillKeyDown,
+  } = useSheetColumnFill({
+    fillableFields: FILLABLE_FIELDS,
+    setRows,
+    onStatus: (msg) => {
+      setStatus(msg);
+      setStatusType("success");
+      window.setTimeout(() => setStatus(""), 2500);
+    },
+  });
+
   const handleExport = async () => {
     setExporting(true);
     try {
       await exportFormalExcel({
         companyName: orgTitle,
         title: "Sand Testing Report",
-        formRef: docRef.trim() || "MF/PROD/F-02",
+        formRef: docRef.trim() || undefined,
         meta: [
           { label: "Doc Ref", value: docRef.trim() || "—" },
         ],
@@ -437,6 +459,7 @@ export default function SandTestingPage() {
           countLabel={`${rows.length} row${rows.length === 1 ? "" : "s"}`}
           actions={
             <div className="flex flex-wrap items-center gap-2">
+              <SheetTipsHelpButton onClick={() => setHelpOpen(true)} />
               <button
                 type="button"
                 onClick={() => navigate("/")}
@@ -656,34 +679,52 @@ export default function SandTestingPage() {
                         </td>
                         {EDIT_FIELDS.map((field, colIndex) => (
                           <td key={field} className={td}>
-                            {field === "heatNo" ? (
-                              <HeatNoInput
-                                value={row.heatNo}
-                                date={row.testDate || defaultRowDate}
-                                onChange={(v) => updateRow(index, "heatNo", v)}
-                                data-sand-row={index}
-                                data-sand-col={colIndex}
-                                onKeyDown={(e) => handleCellKeyDown(e, index, colIndex)}
-                              />
-                            ) : (
-                              <input
-                                type="text"
-                                inputMode="decimal"
-                                data-sand-row={index}
-                                data-sand-col={colIndex}
-                                value={row[field]}
-                                onChange={(e) => updateRow(index, field, e.target.value)}
-                                onKeyDown={(e) => handleCellKeyDown(e, index, colIndex)}
-                                className={`${inputBase} ${
-                                  field !== "remarks" ? "text-center" : ""
-                                } ${
-                                  field !== "remarks" && outOfRange(field, row[field])
-                                    ? "bg-rose-50 text-rose-800 ring-1 ring-rose-200"
-                                    : ""
-                                }`}
-                                placeholder={field === "remarks" ? "Remarks" : ""}
-                              />
-                            )}
+                            <SheetFillableCell
+                              selected={isSelected(index, field)}
+                              showFill={index < rows.length - 1}
+                              fillTitle="Fill down (Ctrl+D)"
+                              onFill={() => fillFieldsDown(index, fieldsForFill(index, field))}
+                            >
+                              {field === "heatNo" ? (
+                                <HeatNoInput
+                                  value={row.heatNo}
+                                  date={row.testDate || defaultRowDate}
+                                  onChange={(v) => updateRow(index, "heatNo", v)}
+                                  data-sand-row={index}
+                                  data-sand-col={colIndex}
+                                  onMouseDown={(e) => selectCell(index, field, e)}
+                                  onKeyDown={(e) => {
+                                    onFillKeyDown(e, index, field);
+                                    handleCellKeyDown(e, index, colIndex);
+                                  }}
+                                  className="pr-6"
+                                  title="Ctrl+click multi-select · Shift+click range · Ctrl+D fill"
+                                />
+                              ) : (
+                                <input
+                                  type="text"
+                                  inputMode="decimal"
+                                  data-sand-row={index}
+                                  data-sand-col={colIndex}
+                                  value={row[field]}
+                                  onChange={(e) => updateRow(index, field, e.target.value)}
+                                  onMouseDown={(e) => selectCell(index, field, e)}
+                                  onKeyDown={(e) => {
+                                    onFillKeyDown(e, index, field);
+                                    handleCellKeyDown(e, index, colIndex);
+                                  }}
+                                  className={`${inputBase} pr-6 ${
+                                    field !== "remarks" ? "text-center" : ""
+                                  } ${
+                                    field !== "remarks" && outOfRange(field, row[field])
+                                      ? "bg-rose-50 text-rose-800 ring-1 ring-rose-200"
+                                      : ""
+                                  }`}
+                                  placeholder={field === "remarks" ? "Remarks" : ""}
+                                  title="Ctrl+click multi-select · Shift+click range · Ctrl+D fill"
+                                />
+                              )}
+                            </SheetFillableCell>
                           </td>
                         ))}
                         <td className={`${td} text-center print:hidden`}>
@@ -705,6 +746,12 @@ export default function SandTestingPage() {
           </div>
         )}
       </div>
+
+      <SheetTipsHelp
+        open={helpOpen}
+        onClose={() => setHelpOpen(false)}
+        title="Sheet tips"
+      />
     </AppLayout>
   );
 }

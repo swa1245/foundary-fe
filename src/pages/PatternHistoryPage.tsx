@@ -17,6 +17,10 @@ import AppDatePicker from "../components/AppDatePicker";
 import PortalSelect from "../components/PortalSelect";
 import PortalDocRefInput from "../components/PortalDocRefInput";
 import PortalStatusBanner, { PortalLoadingPanel } from "../components/PortalStatusBanner";
+import PartMasterSelect, { formatPartLabel } from "../components/PartMasterSelect";
+import SheetTipsHelp, { SheetTipsHelpButton } from "../components/SheetTipsHelp";
+import SheetFillableCell from "../components/SheetFillableCell";
+import { useSheetColumnFill } from "../hooks/useSheetColumnFill";
 import {
   blankPatternHistoryHeader,
   blankPatternHistoryRow,
@@ -111,8 +115,28 @@ export default function PatternHistoryPage() {
   const [exporting, setExporting] = useState(false);
   const [status, setStatus] = useState("");
   const [statusType, setStatusType] = useState<"success" | "error" | "saving">("success");
+  const [helpOpen, setHelpOpen] = useState(false);
 
   const orgTitle = user?.organizationName || "Foundary";
+
+  const flashFillStatus = useCallback((message: string) => {
+    setStatus(message);
+    setStatusType("success");
+    window.setTimeout(() => setStatus(""), 2500);
+  }, []);
+
+  const {
+    selFields,
+    isSelected,
+    selectCell,
+    onFillKeyDown,
+    fillFieldsDown,
+    fieldsForFill,
+  } = useSheetColumnFill({
+    fillableFields: TEXT_FIELDS,
+    setRows,
+    onStatus: flashFillStatus,
+  });
 
   const loadCards = useCallback(async () => {
     try {
@@ -424,6 +448,7 @@ export default function PatternHistoryPage() {
           countLabel={`${rows.length} entr${rows.length === 1 ? "y" : "ies"}`}
           actions={
             <div className="flex flex-wrap items-center gap-2">
+              <SheetTipsHelpButton onClick={() => setHelpOpen(true)} />
               <button
                 type="button"
                 onClick={() => navigate("/")}
@@ -581,20 +606,24 @@ export default function PatternHistoryPage() {
             <div className="px-3 py-3 border-b border-slate-200 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2 bg-slate-50/40">
               <div className="sm:col-span-2 lg:col-span-1">
                 <label className={fieldLabel}>Used For Product</label>
-                <input
-                  type="text"
+                <PartMasterSelect
                   value={header.usedForProduct}
-                  onChange={(e) => setHeaderField("usedForProduct", e.target.value)}
-                  className={fieldInput}
+                  show="name"
+                  onSelect={(p) => setHeaderField("usedForProduct", formatPartLabel(p))}
+                  defaultListFilter="pattern"
+                  compact={false}
+                  placeholder="Select from Part Master"
                 />
               </div>
               <div className="sm:col-span-2 lg:col-span-1">
                 <label className={fieldLabel}>Product Drawing / Part No.</label>
-                <input
-                  type="text"
+                <PartMasterSelect
                   value={header.productDrawingPartNo}
-                  onChange={(e) => setHeaderField("productDrawingPartNo", e.target.value)}
-                  className={fieldInput}
+                  show="number"
+                  onSelect={(p) => setHeaderField("productDrawingPartNo", formatPartLabel(p))}
+                  defaultListFilter="pattern"
+                  compact={false}
+                  placeholder="Select from Part Master"
                 />
               </div>
               <div>
@@ -751,20 +780,45 @@ export default function PatternHistoryPage() {
                           const colIndex = fi + 3;
                           return (
                             <td key={field} className={td}>
-                              <input
-                                type="text"
-                                data-hist-row={index}
-                                data-hist-col={colIndex}
-                                value={row[field]}
-                                onChange={(e) => updateRow(index, field, e.target.value)}
-                                onKeyDown={(e) => handleCellKeyDown(e, index, colIndex)}
-                                className={`${inputBase} ${
-                                  field === "signProdn" || field === "signMaint"
-                                    ? "text-center"
-                                    : "text-left"
-                                }`}
-                                placeholder="—"
-                              />
+                              <SheetFillableCell
+                                selected={isSelected(index, field)}
+                                showFill={index < rows.length - 1}
+                                onFill={() =>
+                                  fillFieldsDown(index, fieldsForFill(index, field))
+                                }
+                                fillTitle={
+                                  isSelected(index, field) && selFields.length > 1
+                                    ? `Fill ${selFields.length} selected columns down (Ctrl+D)`
+                                    : "Fill down (Ctrl+D)"
+                                }
+                              >
+                                <input
+                                  type="text"
+                                  data-hist-row={index}
+                                  data-hist-col={colIndex}
+                                  value={row[field]}
+                                  onChange={(e) => updateRow(index, field, e.target.value)}
+                                  onMouseDown={(e) => selectCell(index, field, e)}
+                                  onKeyDown={(e) => {
+                                    onFillKeyDown(e, index, field);
+                                    if (
+                                      (e.ctrlKey || e.metaKey) &&
+                                      (e.key === "d" ||
+                                        e.key === "D" ||
+                                        e.key === "ArrowDown")
+                                    ) {
+                                      return;
+                                    }
+                                    handleCellKeyDown(e, index, colIndex);
+                                  }}
+                                  className={`${inputBase} pr-6 ${
+                                    field === "signProdn" || field === "signMaint"
+                                      ? "text-center"
+                                      : "text-left"
+                                  }`}
+                                  placeholder="—"
+                                />
+                              </SheetFillableCell>
                             </td>
                           );
                         })}
@@ -787,6 +841,12 @@ export default function PatternHistoryPage() {
           </div>
         )}
       </div>
+
+      <SheetTipsHelp
+        open={helpOpen}
+        onClose={() => setHelpOpen(false)}
+        title="Pattern history sheet tips"
+      />
 
       {deleteOpen ? (
         <div

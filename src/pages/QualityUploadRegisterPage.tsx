@@ -197,7 +197,7 @@ export default function QualityUploadRegisterPage({ registerKey }: Props) {
         <PortalPageHeader
           icon={FileText}
           title={meta.title}
-          subtitle={`${PORTAL_CATEGORY_SUBTITLE} · ${meta.refNo}`}
+          subtitle={PORTAL_CATEGORY_SUBTITLE}
           countLabel={`${uploadedCount} file${uploadedCount === 1 ? "" : "s"}`}
           actions={
             <div className="flex flex-wrap items-center gap-2">
@@ -246,7 +246,7 @@ export default function QualityUploadRegisterPage({ registerKey }: Props) {
             orgTitle={orgTitle}
             orgAddress={orgAddress}
             title={meta.title}
-            subline={`${meta.refNo} · document name + upload · max 25 MB`}
+            subline="Document name + upload · max 25 MB"
             metaFields={[
               {
                 label: "Files",

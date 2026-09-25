@@ -28,10 +28,15 @@ export default function PortalSheetBanner({
   children,
   className = "",
 }: Props) {
+  const fields = (metaFields || []).filter((field) => field.label);
   return (
     <div className={`${PORTAL_SHEET_CARD} ${className}`.trim()}>
-      <div className="grid grid-cols-12 border-b border-slate-200">
-        <div className="col-span-12 sm:col-span-8 px-4 py-4 bg-gradient-to-r from-[#0f2240] to-[#1b365d] text-white">
+      <div className={`grid border-b border-slate-200 ${fields.length ? "grid-cols-12" : "grid-cols-1"}`}>
+        <div
+          className={`px-4 py-4 bg-gradient-to-r from-[#0f2240] to-[#1b365d] text-white ${
+            fields.length ? "col-span-12 sm:col-span-8" : "col-span-1"
+          }`}
+        >
           <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-sky-200/80 mb-1">
             {orgTitle}
             {orgAddress ? "" : " · Foundry Division"}
@@ -48,16 +53,18 @@ export default function PortalSheetBanner({
             </p>
           ) : null}
         </div>
-        <div className="col-span-12 sm:col-span-4 px-3 py-2 bg-white space-y-1.5">
-          {metaFields?.map((field) => (
-            <div key={field.label} className="flex items-center gap-2">
-              <span className="text-[10px] font-extrabold uppercase text-slate-500 w-16 shrink-0">
-                {field.label}
-              </span>
-              <div className="flex-1 min-w-0">{field.children}</div>
-            </div>
-          ))}
-        </div>
+        {fields.length ? (
+          <div className="col-span-12 sm:col-span-4 px-3 py-2 bg-white space-y-1.5">
+            {fields.map((field) => (
+              <div key={field.label} className="flex items-center gap-2">
+                <span className="text-[10px] font-extrabold uppercase text-slate-500 w-16 shrink-0">
+                  {field.label}
+                </span>
+                <div className="flex-1 min-w-0">{field.children}</div>
+              </div>
+            ))}
+          </div>
+        ) : null}
       </div>
       {children}
     </div>

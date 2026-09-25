@@ -17,6 +17,9 @@ import PortalPageHeader, { PORTAL_PAGE_CLASS } from "../components/PortalPageHea
 import AppDatePicker from "../components/AppDatePicker";
 import PortalSelect from "../components/PortalSelect";
 import PortalStatusBanner, { PortalLoadingPanel } from "../components/PortalStatusBanner";
+import SheetTipsHelp, { SheetTipsHelpButton } from "../components/SheetTipsHelp";
+import SheetFillableCell from "../components/SheetFillableCell";
+import { useSheetColumnFill } from "../hooks/useSheetColumnFill";
 import {
   blankFurnaceLiningHeader,
   blankFurnaceLiningRow,
@@ -77,6 +80,17 @@ const metaValue = "border border-slate-300 px-2 py-1.5 align-middle";
 /** Navigation columns: start, stop, furnace, power, old, min, checked, verified */
 const NAV_COL_COUNT = 8;
 
+const FILLABLE_FIELDS = [
+  "startTime",
+  "stopTime",
+  "furnaceOnOff",
+  "powerKw",
+  "oldReading",
+  "minHrs",
+  "checkedBy",
+  "verifiedBy",
+] as const;
+
 function focusFurnaceCell(row: number, col: number) {
   if (col === 2) {
     const el = document.querySelector<HTMLSelectElement>(
@@ -107,6 +121,7 @@ export default function FurnaceLiningPage() {
   const [exporting, setExporting] = useState(false);
   const [status, setStatus] = useState("");
   const [statusType, setStatusType] = useState<"success" | "error" | "saving">("success");
+  const [helpOpen, setHelpOpen] = useState(false);
 
   const orgTitle = user?.organizationName || "Foundary";
 
@@ -249,6 +264,22 @@ export default function FurnaceLiningPage() {
     focusFurnaceCell(nextRow, nextCol);
   };
 
+  const {
+    isSelected,
+    selectCell,
+    fillFieldsDown,
+    fieldsForFill,
+    onFillKeyDown,
+  } = useSheetColumnFill({
+    fillableFields: FILLABLE_FIELDS,
+    setRows,
+    onStatus: (msg) => {
+      setStatus(msg);
+      setStatusType("success");
+      window.setTimeout(() => setStatus(""), 2500);
+    },
+  });
+
   const handleExport = async () => {
     setExporting(true);
     try {
@@ -258,7 +289,7 @@ export default function FurnaceLiningPage() {
           ? undefined
           : `${orgTitle} · Foundry Division`,
         title: "Furnace Lining — Sintering Cycle",
-        formRef: header.docRef.trim() || "MF/PROD/F-05",
+        formRef: header.docRef.trim() || undefined,
         meta: [
           { label: "Date", value: formatDisplayDate(filterDate) },
           { label: "Rev No", value: header.revNo.trim() || "—" },
@@ -404,6 +435,7 @@ export default function FurnaceLiningPage() {
           countLabel={`${rows.length} row${rows.length === 1 ? "" : "s"}`}
           actions={
             <div className="flex flex-wrap items-center gap-2">
+              <SheetTipsHelpButton onClick={() => setHelpOpen(true)} />
               <button
                 type="button"
                 onClick={() => navigate("/")}
@@ -671,116 +703,89 @@ export default function FurnaceLiningPage() {
                         >
                           {index + 1}
                         </td>
-                        <td className={td}>
-                          <input
-                            type="text"
-                            data-furnace-row={index}
-                            data-furnace-col={0}
-                            value={row.startTime}
-                            onChange={(e) => updateRow(index, "startTime", e.target.value)}
-                            onKeyDown={(e) => handleCellKeyDown(e, index, 0)}
-                            className={inputBase}
-                            placeholder="—"
-                          />
-                        </td>
-                        <td className={td}>
-                          <input
-                            type="text"
-                            data-furnace-row={index}
-                            data-furnace-col={1}
-                            value={row.stopTime}
-                            onChange={(e) => updateRow(index, "stopTime", e.target.value)}
-                            onKeyDown={(e) => handleCellKeyDown(e, index, 1)}
-                            className={inputBase}
-                            placeholder="—"
-                          />
-                        </td>
-                        <td className={td}>
-                          <select
-                            data-furnace-row={index}
-                            data-furnace-col={2}
-                            value={row.furnaceOnOff}
-                            onChange={(e) => updateRow(index, "furnaceOnOff", e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === "Tab" || e.key === "Enter") {
-                                handleCellKeyDown(
-                                  e as unknown as KeyboardEvent<HTMLInputElement>,
-                                  index,
-                                  2
-                                );
-                              }
-                            }}
-                            className={`${inputBase} cursor-pointer`}
-                          >
-                            {FURNACE_ON_OFF_OPTIONS.map((opt) => (
-                              <option key={opt.value || "blank"} value={opt.value}>
-                                {opt.label}
-                              </option>
-                            ))}
-                          </select>
-                        </td>
-                        <td className={td}>
-                          <input
-                            type="text"
-                            inputMode="decimal"
-                            data-furnace-row={index}
-                            data-furnace-col={3}
-                            value={row.powerKw}
-                            onChange={(e) => updateRow(index, "powerKw", e.target.value)}
-                            onKeyDown={(e) => handleCellKeyDown(e, index, 3)}
-                            className={inputBase}
-                            placeholder="—"
-                          />
-                        </td>
-                        <td className={td}>
-                          <input
-                            type="text"
-                            inputMode="decimal"
-                            data-furnace-row={index}
-                            data-furnace-col={4}
-                            value={row.oldReading}
-                            onChange={(e) => updateRow(index, "oldReading", e.target.value)}
-                            onKeyDown={(e) => handleCellKeyDown(e, index, 4)}
-                            className={inputBase}
-                            placeholder="—"
-                          />
-                        </td>
-                        <td className={td}>
-                          <input
-                            type="text"
-                            data-furnace-row={index}
-                            data-furnace-col={5}
-                            value={row.minHrs}
-                            onChange={(e) => updateRow(index, "minHrs", e.target.value)}
-                            onKeyDown={(e) => handleCellKeyDown(e, index, 5)}
-                            className={inputBase}
-                            placeholder="—"
-                          />
-                        </td>
-                        <td className={td}>
-                          <input
-                            type="text"
-                            data-furnace-row={index}
-                            data-furnace-col={6}
-                            value={row.checkedBy}
-                            onChange={(e) => updateRow(index, "checkedBy", e.target.value)}
-                            onKeyDown={(e) => handleCellKeyDown(e, index, 6)}
-                            className={`${inputBase} text-left`}
-                            placeholder="—"
-                          />
-                        </td>
-                        <td className={td}>
-                          <input
-                            type="text"
-                            data-furnace-row={index}
-                            data-furnace-col={7}
-                            value={row.verifiedBy}
-                            onChange={(e) => updateRow(index, "verifiedBy", e.target.value)}
-                            onKeyDown={(e) => handleCellKeyDown(e, index, 7)}
-                            className={`${inputBase} text-left`}
-                            placeholder="—"
-                          />
-                        </td>
+                        {(
+                          [
+                            {
+                              field: "startTime" as const,
+                              col: 0,
+                              inputMode: undefined as undefined,
+                              textLeft: false,
+                            },
+                            { field: "stopTime" as const, col: 1, inputMode: undefined, textLeft: false },
+                            { field: "furnaceOnOff" as const, col: 2, select: true },
+                            {
+                              field: "powerKw" as const,
+                              col: 3,
+                              inputMode: "decimal" as const,
+                              textLeft: false,
+                            },
+                            {
+                              field: "oldReading" as const,
+                              col: 4,
+                              inputMode: "decimal" as const,
+                              textLeft: false,
+                            },
+                            { field: "minHrs" as const, col: 5, inputMode: undefined, textLeft: false },
+                            { field: "checkedBy" as const, col: 6, inputMode: undefined, textLeft: true },
+                            { field: "verifiedBy" as const, col: 7, inputMode: undefined, textLeft: true },
+                          ] as const
+                        ).map((cell) => (
+                          <td key={cell.field} className={td}>
+                            <SheetFillableCell
+                              selected={isSelected(index, cell.field)}
+                              showFill={index < rows.length - 1}
+                              fillTitle="Fill down (Ctrl+D)"
+                              onFill={() => fillFieldsDown(index, fieldsForFill(index, cell.field))}
+                            >
+                              {"select" in cell && cell.select ? (
+                                <select
+                                  data-furnace-row={index}
+                                  data-furnace-col={cell.col}
+                                  value={row.furnaceOnOff}
+                                  onChange={(e) => updateRow(index, "furnaceOnOff", e.target.value)}
+                                  onMouseDown={(e) => selectCell(index, cell.field, e)}
+                                  onKeyDown={(e) => {
+                                    onFillKeyDown(e, index, cell.field);
+                                    if (e.key === "Tab" || e.key === "Enter") {
+                                      handleCellKeyDown(
+                                        e as unknown as KeyboardEvent<HTMLInputElement>,
+                                        index,
+                                        cell.col
+                                      );
+                                    }
+                                  }}
+                                  className={`${inputBase} pr-6 cursor-pointer`}
+                                  title="Ctrl+click multi-select · Shift+click range · Ctrl+D fill"
+                                >
+                                  {FURNACE_ON_OFF_OPTIONS.map((opt) => (
+                                    <option key={opt.value || "blank"} value={opt.value}>
+                                      {opt.label}
+                                    </option>
+                                  ))}
+                                </select>
+                              ) : (
+                                <input
+                                  type="text"
+                                  inputMode={"inputMode" in cell ? cell.inputMode : undefined}
+                                  data-furnace-row={index}
+                                  data-furnace-col={cell.col}
+                                  value={row[cell.field]}
+                                  onChange={(e) => updateRow(index, cell.field, e.target.value)}
+                                  onMouseDown={(e) => selectCell(index, cell.field, e)}
+                                  onKeyDown={(e) => {
+                                    onFillKeyDown(e, index, cell.field);
+                                    handleCellKeyDown(e, index, cell.col);
+                                  }}
+                                  className={`${inputBase} pr-6 ${
+                                    "textLeft" in cell && cell.textLeft ? "text-left" : ""
+                                  }`}
+                                  placeholder="—"
+                                  title="Ctrl+click multi-select · Shift+click range · Ctrl+D fill"
+                                />
+                              )}
+                            </SheetFillableCell>
+                          </td>
+                        ))}
                         <td className={`${td} text-center print:hidden`}>
                           <button
                             type="button"
@@ -839,6 +844,12 @@ export default function FurnaceLiningPage() {
           </div>
         )}
       </div>
+
+      <SheetTipsHelp
+        open={helpOpen}
+        onClose={() => setHelpOpen(false)}
+        title="Sheet tips"
+      />
 
       {deleteOpen ? (
         <div

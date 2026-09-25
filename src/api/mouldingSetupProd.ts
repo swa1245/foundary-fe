@@ -40,7 +40,7 @@ export function blankMouldingSetupProdHeader(shift = "A"): MouldingSetupProdHead
     issueDate: "",
     shift,
     supervisorName: "",
-    mouldingLine: "Arpa 450",
+    mouldingLine: "",
     preparedBy: "",
   };
 }

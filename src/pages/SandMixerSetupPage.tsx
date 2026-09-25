@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type Dispatch,
+  type KeyboardEvent,
+  type SetStateAction,
+} from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
@@ -17,6 +25,9 @@ import PortalPageHeader, { PORTAL_PAGE_CLASS } from "../components/PortalPageHea
 import AppDatePicker from "../components/AppDatePicker";
 import PortalSelect from "../components/PortalSelect";
 import PortalStatusBanner, { PortalLoadingPanel } from "../components/PortalStatusBanner";
+import SheetTipsHelp, { SheetTipsHelpButton } from "../components/SheetTipsHelp";
+import SheetFillableCell from "../components/SheetFillableCell";
+import { useSheetColumnFill } from "../hooks/useSheetColumnFill";
 import {
   blankMixerHeader,
   blankObs,
@@ -92,6 +103,46 @@ function focusMixerCell(rowIndex: number, colIndex: number) {
   el.select();
 }
 
+type MixerFillField = `sample-${number}` | "remark";
+
+type MixerFillRow = {
+  key: string;
+  remark: string;
+} & Record<`sample-${number}`, string>;
+
+function buildMixerFillRows(
+  keys: string[],
+  observations: Record<string, MixerObsCell>,
+  sampleCount: number
+): MixerFillRow[] {
+  return keys.map((key) => {
+    const cell = observations[key] || blankObs(sampleCount);
+    const row: MixerFillRow = { key, remark: cell.remark || "" };
+    for (let i = 0; i < sampleCount; i++) {
+      row[`sample-${i}`] = cell.samples?.[i] ?? "";
+    }
+    return row;
+  });
+}
+
+function applyMixerFillRowsToObs(
+  prev: Record<string, MixerObsCell>,
+  fillRows: MixerFillRow[],
+  sampleCount: number
+): Record<string, MixerObsCell> {
+  const next = { ...prev };
+  for (const fr of fillRows) {
+    const cell = next[fr.key] || blankObs(sampleCount);
+    const samples = [...(cell.samples || [])];
+    while (samples.length < sampleCount) samples.push("");
+    for (let i = 0; i < sampleCount; i++) {
+      samples[i] = fr[`sample-${i}`] ?? "";
+    }
+    next[fr.key] = { ...cell, samples, remark: fr.remark };
+  }
+  return next;
+}
+
 export default function SandMixerSetupPage() {
   const { user, loading: authLoading, logout } = useAuth();
   const navigate = useNavigate();
@@ -110,6 +161,7 @@ export default function SandMixerSetupPage() {
   const [exporting, setExporting] = useState(false);
   const [status, setStatus] = useState("");
   const [statusType, setStatusType] = useState<"success" | "error" | "saving">("success");
+  const [helpOpen, setHelpOpen] = useState(false);
 
   const orgTitle = user?.organizationName || "Foundary";
   const inputColCount = sampleCount + 1; // samples + remark
@@ -118,6 +170,43 @@ export default function SandMixerSetupPage() {
     () => processRows.filter((r) => !r.isConditionHeader).map((r) => r.key),
     [processRows]
   );
+
+  const fillableFields = useMemo((): readonly MixerFillField[] => {
+    const fields: MixerFillField[] = [];
+    for (let i = 0; i < sampleCount; i++) fields.push(`sample-${i}`);
+    fields.push("remark");
+    return fields;
+  }, [sampleCount]);
+
+  const setMixerFillRows = useCallback<Dispatch<SetStateAction<MixerFillRow[]>>>(
+    (action) => {
+      setObservations((prev) => {
+        const current = buildMixerFillRows(editableKeys, prev, sampleCount);
+        const nextRows = typeof action === "function" ? action(current) : action;
+        return applyMixerFillRowsToObs(prev, nextRows, sampleCount);
+      });
+    },
+    [editableKeys, sampleCount]
+  );
+
+  const {
+    isSelected,
+    selectCell,
+    fillFieldsDown,
+    fieldsForFill,
+    onFillKeyDown,
+  } = useSheetColumnFill({
+    fillableFields,
+    setRows: setMixerFillRows,
+    fieldLabels: {
+      remark: "Remark",
+    },
+    onStatus: (msg) => {
+      setStatus(msg);
+      setStatusType("success");
+      window.setTimeout(() => setStatus(""), 2500);
+    },
+  });
 
   const loadDates = useCallback(async () => {
     try {
@@ -331,7 +420,7 @@ export default function SandMixerSetupPage() {
       await exportFormalExcel({
         companyName: orgTitle,
         title: "Sand Mixer Set up Report",
-        formRef: header.docRef.trim() || "MF/PROD/F-04",
+        formRef: header.docRef.trim() || undefined,
         meta: [
           { label: "Date", value: formatDisplayDate(filterDate) },
           { label: "Shift", value: filterShift },
@@ -507,6 +596,7 @@ export default function SandMixerSetupPage() {
           countLabel={`Shift ${filterShift}`}
           actions={
             <div className="flex flex-wrap items-center gap-2">
+              <SheetTipsHelpButton onClick={() => setHelpOpen(true)} />
               <button
                 type="button"
                 onClick={() => navigate("/")}
@@ -936,31 +1026,62 @@ export default function SandMixerSetupPage() {
                             className={`${inputBase} text-center`}
                           />
                         </td>
-                        {Array.from({ length: sampleCount }, (_, sampleIndex) => (
-                          <td key={sampleIndex} className={td}>
+                        {Array.from({ length: sampleCount }, (_, sampleIndex) => {
+                          const fillField = `sample-${sampleIndex}` as MixerFillField;
+                          return (
+                            <td key={sampleIndex} className={td}>
+                              <SheetFillableCell
+                                selected={isSelected(rowIdx, fillField)}
+                                showFill={rowIdx < editableKeys.length - 1}
+                                fillTitle="Fill down (Ctrl+D)"
+                                onFill={() =>
+                                  fillFieldsDown(rowIdx, fieldsForFill(rowIdx, fillField))
+                                }
+                              >
+                                <input
+                                  type="text"
+                                  data-mixer-row={rowIdx}
+                                  data-mixer-col={sampleIndex}
+                                  value={samples[sampleIndex] ?? ""}
+                                  onChange={(e) =>
+                                    updateSample(row.key, sampleIndex, e.target.value)
+                                  }
+                                  onMouseDown={(e) => selectCell(rowIdx, fillField, e)}
+                                  onKeyDown={(e) => {
+                                    onFillKeyDown(e, rowIdx, fillField);
+                                    handleCellKeyDown(e, rowIdx, sampleIndex);
+                                  }}
+                                  className={`${inputBase} text-center pr-6`}
+                                  title="Ctrl+click multi-select · Shift+click range · Ctrl+D fill"
+                                />
+                              </SheetFillableCell>
+                            </td>
+                          );
+                        })}
+                        <td className={td}>
+                          <SheetFillableCell
+                            selected={isSelected(rowIdx, "remark")}
+                            showFill={rowIdx < editableKeys.length - 1}
+                            fillTitle="Fill down (Ctrl+D)"
+                            onFill={() =>
+                              fillFieldsDown(rowIdx, fieldsForFill(rowIdx, "remark"))
+                            }
+                          >
                             <input
                               type="text"
                               data-mixer-row={rowIdx}
-                              data-mixer-col={sampleIndex}
-                              value={samples[sampleIndex] ?? ""}
-                              onChange={(e) =>
-                                updateSample(row.key, sampleIndex, e.target.value)
-                              }
-                              onKeyDown={(e) => handleCellKeyDown(e, rowIdx, sampleIndex)}
-                              className={`${inputBase} text-center`}
+                              data-mixer-col={sampleCount}
+                              value={cell.remark || ""}
+                              onChange={(e) => updateRemark(row.key, e.target.value)}
+                              onMouseDown={(e) => selectCell(rowIdx, "remark", e)}
+                              onKeyDown={(e) => {
+                                onFillKeyDown(e, rowIdx, "remark");
+                                handleCellKeyDown(e, rowIdx, sampleCount);
+                              }}
+                              className={`${inputBase} text-left pr-6`}
+                              title="Ctrl+click multi-select · Shift+click range · Ctrl+D fill"
                             />
-                          </td>
-                        ))}
-                        <td className={td}>
-                          <input
-                            type="text"
-                            data-mixer-row={rowIdx}
-                            data-mixer-col={sampleCount}
-                            value={cell.remark || ""}
-                            onChange={(e) => updateRemark(row.key, e.target.value)}
-                            onKeyDown={(e) => handleCellKeyDown(e, rowIdx, sampleCount)}
-                            className={`${inputBase} text-left`}
-                          />
+                          </SheetFillableCell>
                         </td>
                       </tr>
                     );
@@ -998,6 +1119,8 @@ export default function SandMixerSetupPage() {
           </div>
         )}
       </div>
+
+      <SheetTipsHelp open={helpOpen} onClose={() => setHelpOpen(false)} title="Sheet tips" />
 
       {deleteOpen ? (
         <div

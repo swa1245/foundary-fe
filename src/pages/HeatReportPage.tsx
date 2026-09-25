@@ -13,14 +13,13 @@ import {
   ChevronDown,
   ChevronRight,
   ArrowDownToLine,
-  Info,
-  X,
 } from "lucide-react";
 import { exportFormalExcel, EXPORT_BTN_CLASS } from "../utils/formalExcelExport";
 import { useAuth } from "../context/AuthContext";
 import AppLayout from "../layout/AppLayout";
 import PortalPageHeader, { PORTAL_PAGE_CLASS } from "../components/PortalPageHeader";
 import PortalSheetBanner from "../components/PortalSheetBanner";
+import SheetTipsHelp, { SheetTipsHelpButton } from "../components/SheetTipsHelp";
 import {
   PORTAL_BTN_BACK,
   PORTAL_BTN_DANGER,
@@ -81,6 +80,16 @@ function newHeatGroupId() {
 
 function stripHeatGroup(rows: HeatRowUi[]): HeatRow[] {
   return rows.map(({ heatGroupId: _g, ...row }) => row);
+}
+
+/** One count per distinct heat number (multi-part rows share one heat). */
+function countUniqueHeatNos(rows: { heatNo?: string }[]): number {
+  const seen = new Set<string>();
+  for (const row of rows) {
+    const heat = String(row.heatNo || "").trim();
+    if (heat) seen.add(heat);
+  }
+  return seen.size;
 }
 
 /** Link consecutive rows that already share the same heat number. */
@@ -246,16 +255,13 @@ const stickyHeatTh =
   `${th} sticky left-8 z-40 min-w-[5.5rem] !bg-slate-50`;
 const stickyGradeTh =
   `${th} sticky left-[7.5rem] z-40 min-w-[4.5rem] !bg-slate-50`;
-const stickyCavityTh =
-  `${th} sticky left-[12rem] z-40 min-w-[4.5rem] !bg-slate-50`;
 const stickyPartTh =
-  `${th} sticky left-[16.5rem] z-40 min-w-[12.5rem] !bg-slate-50`;
+  `${th} sticky left-[12rem] z-40 min-w-[12.5rem] !bg-slate-50`;
 
-const STICKY_TD: Partial<Record<"heatNo" | "grade" | "cavity" | "partNames", string>> = {
+const STICKY_TD: Partial<Record<"heatNo" | "grade" | "partNames", string>> = {
   heatNo: "sticky left-8 z-20 min-w-[5.5rem]",
   grade: "sticky left-[7.5rem] z-20 min-w-[4.5rem]",
-  cavity: "sticky left-[12rem] z-20 min-w-[4.5rem]",
-  partNames: "sticky left-[16.5rem] z-20 min-w-[12.5rem]",
+  partNames: "sticky left-[12rem] z-20 min-w-[12.5rem]",
 };
 
 function stickyRowBg(index: number) {
@@ -285,20 +291,15 @@ const FIELD_LABELS: Record<HeatRowField, string> = {
   furnaceStartTime: "Furnace Start KWH",
   furnaceEndTime: "Furnace End KWH",
   timeTaken: "Difference KWH",
-  unitConsumption: "Unit Consumption",
   firstBoxTemp: "First Box Temp.",
   totalBox: "Total Box",
   lastBoxTemp: "Last Box Temp.",
-  qtyPerBox: "Qty / Box",
-  totalCastingKgs: "Total Casting (Kgs)",
+  totalCastingKgs: "Total Casting",
   goodCastingWt: "Good Casting Wt.",
   totalWt: "Total Wt.",
   reqCe: "CE",
   reqC: "C",
   reqSi: "Si",
-  corrCe: "CE",
-  corrC: "C",
-  corrSi: "Si",
   testBar: "Test Bar",
   remark: "Remarks",
 };
@@ -311,7 +312,6 @@ const WIDE: HeatRowField[] = [
   "furnaceStartTime",
   "furnaceEndTime",
   "timeTaken",
-  "unitConsumption",
   "firstBoxTemp",
   "lastBoxTemp",
   "remark",
@@ -738,6 +738,8 @@ export default function HeatReportPage() {
 
   if (!user) return <Navigate to="/login" replace />;
 
+  const heatCount = countUniqueHeatNos(rows);
+
   return (
     <AppLayout
       user={user}
@@ -753,18 +755,10 @@ export default function HeatReportPage() {
           icon={Flame}
           title="Heat Report / Log Sheet & spectro coin"
           subtitle="Production"
-          countLabel={`${rows.length} heat${rows.length === 1 ? "" : "s"}`}
+          countLabel={`${heatCount} heat${heatCount === 1 ? "" : "s"}`}
           actions={
             <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setHelpOpen(true)}
-                className="inline-flex items-center justify-center w-9 h-9 rounded-xl border border-slate-200 bg-white text-[#1b365d] hover:bg-[#1b365d]/5"
-                title="Keyboard & fill help"
-                aria-label="Keyboard and fill help"
-              >
-                <Info className="w-4 h-4" strokeWidth={2.4} />
-              </button>
+              <SheetTipsHelpButton onClick={() => setHelpOpen(true)} />
               <button type="button" onClick={() => navigate("/")} className={PORTAL_BTN_BACK}>
                 <ArrowLeft className="w-3.5 h-3.5" />
                 Back
@@ -1087,14 +1081,8 @@ export default function HeatReportPage() {
                     <th className={stickyGradeTh} rowSpan={2}>
                       Grade
                     </th>
-                    <th className={stickyCavityTh} rowSpan={2}>
-                      Cavity
-                    </th>
                     <th className={stickyPartTh} rowSpan={2}>
                       Match Plate Name
-                    </th>
-                    <th className={th} rowSpan={2}>
-                      Casting WT.
                     </th>
                     <th className={th} rowSpan={2}>
                       Pig
@@ -1118,9 +1106,6 @@ export default function HeatReportPage() {
                       Difference KWH
                     </th>
                     <th className={th} rowSpan={2}>
-                      Unit Consumption
-                    </th>
-                    <th className={th} rowSpan={2}>
                       First Box Temp.
                     </th>
                     <th className={th} rowSpan={2}>
@@ -1130,10 +1115,13 @@ export default function HeatReportPage() {
                       Total Box
                     </th>
                     <th className={th} rowSpan={2}>
-                      Qty / Box
+                      Cavity
                     </th>
                     <th className={th} rowSpan={2}>
-                      Total Casting (Kgs)
+                      Casting WT.
+                    </th>
+                    <th className={th} rowSpan={2}>
+                      Total Casting
                     </th>
                     <th className={th} rowSpan={2}>
                       Good Casting Wt.
@@ -1143,9 +1131,6 @@ export default function HeatReportPage() {
                     </th>
                     <th className={thGroup} colSpan={3}>
                       Required C. Si.
-                    </th>
-                    <th className={thGroup} colSpan={3}>
-                      Correct C. Si.
                     </th>
                     <th className={th} rowSpan={2}>
                       Test Bar
@@ -1167,9 +1152,6 @@ export default function HeatReportPage() {
                     <th className={th}>Inno</th>
                     <th className={th}>Mn</th>
                     <th className={th}>Cr</th>
-                    <th className={th}>CE</th>
-                    <th className={th}>C</th>
-                    <th className={th}>Si</th>
                     <th className={th}>CE</th>
                     <th className={th}>C</th>
                     <th className={th}>Si</th>
@@ -1214,6 +1196,7 @@ export default function HeatReportPage() {
                           {field === "partNames" ? (
                             <PartMasterSelect
                               multiple
+                              show="name"
                               className="min-w-[200px]"
                               selectedParts={parsePartPicks(row.partNames)}
                               onChangeParts={(parts) => {
@@ -1325,7 +1308,7 @@ export default function HeatReportPage() {
                               value={row.goodCastingWt}
                               className={`${inputBase} min-w-[70px] bg-slate-50 cursor-default text-center font-semibold`}
                               placeholder="Total Casting × Casting WT"
-                              title="Total Casting (Kgs) × Casting WT"
+                              title="Total Casting × Casting WT"
                             />
                           ) : field === "totalWt" ? (
                             <input
@@ -1395,7 +1378,7 @@ export default function HeatReportPage() {
                 </tbody>
                 <tfoot>
                   <tr className="bg-slate-100/90 border-t-2 border-slate-300">
-                    <td className={td} colSpan={6} />
+                    <td className={td} colSpan={4} />
                     <td
                       className={`${td} text-left pl-2 text-[10px] font-extrabold uppercase tracking-wide text-slate-700`}
                     >
@@ -1414,9 +1397,7 @@ export default function HeatReportPage() {
                         !(ADDITION_TOTAL_FIELDS as readonly string[]).includes(f) &&
                         f !== "heatNo" &&
                         f !== "grade" &&
-                        f !== "cavity" &&
                         f !== "partNames" &&
-                        f !== "castingWt" &&
                         f !== "pig"
                     ).map((f) => (
                       <td key={`tot-empty-${f}`} className={td} />
@@ -1431,71 +1412,12 @@ export default function HeatReportPage() {
         )}
       </div>
 
-      {helpOpen ? (
-        <div className="fixed inset-0 z-[12000] flex items-center justify-center p-4" role="dialog" aria-modal="true">
-          <button
-            type="button"
-            className="absolute inset-0 bg-slate-900/45"
-            aria-label="Close"
-            onClick={() => setHelpOpen(false)}
-          />
-          <div className="relative w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-xl">
-            <button
-              type="button"
-              onClick={() => setHelpOpen(false)}
-              className="absolute top-3 right-3 rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-              aria-label="Close help"
-            >
-              <X size={16} />
-            </button>
-            <div className="flex items-center gap-2 mb-3 pr-8">
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#1b365d]/10 text-[#1b365d]">
-                <Info className="w-4 h-4" />
-              </span>
-              <h3 className="text-sm font-extrabold text-slate-900">Heat sheet tips</h3>
-            </div>
-            <div className="space-y-3 text-[12px] font-semibold text-slate-600 leading-relaxed">
-              <div>
-                <p className="text-[10px] font-extrabold uppercase tracking-wide text-[#1b365d] mb-1">
-                  Keyboard move
-                </p>
-                <p>
-                  Use <kbd className="px-1 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] font-bold">↑</kbd>{" "}
-                  <kbd className="px-1 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] font-bold">↓</kbd>{" "}
-                  <kbd className="px-1 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] font-bold">←</kbd>{" "}
-                  <kbd className="px-1 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] font-bold">→</kbd>{" "}
-                  to move between cells (same as ERP).
-                </p>
-              </div>
-              <div>
-                <p className="text-[10px] font-extrabold uppercase tracking-wide text-[#1b365d] mb-1">
-                  Multi-fill like Excel
-                </p>
-                <ul className="list-disc pl-4 space-y-1">
-                  <li>
-                    <span className="font-bold text-slate-800">Ctrl+click</span> cells to select several columns
-                  </li>
-                  <li>
-                    <span className="font-bold text-slate-800">Shift+click</span> for a column range
-                  </li>
-                  <li>
-                    <kbd className="px-1 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] font-bold">Ctrl</kbd>+
-                    <kbd className="px-1 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] font-bold">D</kbd>{" "}
-                    (or the ↓ icon) fills selected columns to other parts in the same heat
-                  </li>
-                </ul>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setHelpOpen(false)}
-              className="mt-4 w-full rounded-xl bg-[#1b365d] py-2.5 text-xs font-extrabold text-white hover:bg-[#152c4f]"
-            >
-              Got it
-            </button>
-          </div>
-        </div>
-      ) : null}
+      <SheetTipsHelp
+        open={helpOpen}
+        onClose={() => setHelpOpen(false)}
+        title="Heat sheet tips"
+        fillTargetHint="fills selected columns to other parts in the same heat"
+      />
 
       {deleteOpen ? (
         <div className="fixed inset-0 z-[12000] flex items-center justify-center p-4" role="dialog">

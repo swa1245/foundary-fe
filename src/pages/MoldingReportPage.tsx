@@ -19,6 +19,9 @@ import AppDatePicker from "../components/AppDatePicker";
 import PortalSelect from "../components/PortalSelect";
 import PartMasterSelect, { formatPartLabel } from "../components/PartMasterSelect";
 import PortalStatusBanner, { PortalLoadingPanel } from "../components/PortalStatusBanner";
+import SheetTipsHelp, { SheetTipsHelpButton } from "../components/SheetTipsHelp";
+import SheetFillableCell from "../components/SheetFillableCell";
+import { useSheetColumnFill } from "../hooks/useSheetColumnFill";
 import {
   blankMoldingHeader,
   blankMoldingRow,
@@ -108,6 +111,12 @@ const EDIT_FIELDS = [
   "downTimeDetail",
 ] as const;
 
+type MoldingFillField = Exclude<(typeof EDIT_FIELDS)[number], "partNameNumber">;
+
+const FILLABLE_FIELDS: readonly MoldingFillField[] = EDIT_FIELDS.filter(
+  (f): f is MoldingFillField => f !== "partNameNumber"
+);
+
 function focusMoldCell(row: number, col: number) {
   const el = document.querySelector<HTMLInputElement>(
     `input[data-mold-row="${row}"][data-mold-col="${col}"]`
@@ -132,6 +141,7 @@ export default function MoldingReportPage() {
   const [exporting, setExporting] = useState(false);
   const [status, setStatus] = useState("");
   const [statusType, setStatusType] = useState<"success" | "error" | "saving">("success");
+  const [helpOpen, setHelpOpen] = useState(false);
 
   const orgTitle = user?.organizationName || "Foundary";
 
@@ -293,6 +303,22 @@ export default function MoldingReportPage() {
     focusMoldCell(nextRow, nextCol);
   };
 
+  const {
+    isSelected,
+    selectCell,
+    fillFieldsDown,
+    fieldsForFill,
+    onFillKeyDown,
+  } = useSheetColumnFill({
+    fillableFields: FILLABLE_FIELDS,
+    setRows,
+    onStatus: (msg) => {
+      setStatus(msg);
+      setStatusType("success");
+      window.setTimeout(() => setStatus(""), 2500);
+    },
+  });
+
   const handleExport = async () => {
     setExporting(true);
     try {
@@ -331,7 +357,7 @@ export default function MoldingReportPage() {
       await exportFormalExcel({
         companyName: orgTitle,
         title: "Moulding Report",
-        formRef: header.docRef.trim() || "MF/PROD/F-03",
+        formRef: header.docRef.trim() || undefined,
         meta: [
           { label: "Date", value: formatDisplayDate(filterDate) },
           { label: "Shift", value: filterShift },
@@ -487,6 +513,7 @@ export default function MoldingReportPage() {
           countLabel={`${rows.length} row${rows.length === 1 ? "" : "s"}`}
           actions={
             <div className="flex flex-wrap items-center gap-2">
+              <SheetTipsHelpButton onClick={() => setHelpOpen(true)} />
               <button
                 type="button"
                 onClick={() => navigate("/")}
@@ -880,18 +907,34 @@ export default function MoldingReportPage() {
                                   }
                                 />
                               ) : (
-                                <input
-                                  type="text"
-                                  inputMode={field === "downTimeDetail" ? "text" : "decimal"}
-                                  data-mold-row={index}
-                                  data-mold-col={colIndex}
-                                  value={row[field]}
-                                  onChange={(e) => updateRow(index, field, e.target.value)}
-                                  onKeyDown={(e) => handleCellKeyDown(e, index, colIndex)}
-                                  className={`${inputBase} ${
-                                    field === "downTimeDetail" ? "text-left" : "text-center"
-                                  } ${bad ? "bg-rose-50 text-rose-800 ring-1 ring-rose-200" : ""}`}
-                                />
+                                <SheetFillableCell
+                                  selected={isSelected(index, field as MoldingFillField)}
+                                  showFill={index < rows.length - 1}
+                                  fillTitle="Fill down (Ctrl+D)"
+                                  onFill={() =>
+                                    fillFieldsDown(index, fieldsForFill(index, field as MoldingFillField))
+                                  }
+                                >
+                                  <input
+                                    type="text"
+                                    inputMode={field === "downTimeDetail" ? "text" : "decimal"}
+                                    data-mold-row={index}
+                                    data-mold-col={colIndex}
+                                    value={row[field]}
+                                    onChange={(e) => updateRow(index, field, e.target.value)}
+                                    onMouseDown={(e) =>
+                                      selectCell(index, field as MoldingFillField, e)
+                                    }
+                                    onKeyDown={(e) => {
+                                      onFillKeyDown(e, index, field as MoldingFillField);
+                                      handleCellKeyDown(e, index, colIndex);
+                                    }}
+                                    className={`${inputBase} pr-6 ${
+                                      field === "downTimeDetail" ? "text-left" : "text-center"
+                                    } ${bad ? "bg-rose-50 text-rose-800 ring-1 ring-rose-200" : ""}`}
+                                    title="Ctrl+click multi-select · Shift+click range · Ctrl+D fill"
+                                  />
+                                </SheetFillableCell>
                               )}
                             </td>
                           );
@@ -956,6 +999,12 @@ export default function MoldingReportPage() {
           </div>
         )}
       </div>
+
+      <SheetTipsHelp
+        open={helpOpen}
+        onClose={() => setHelpOpen(false)}
+        title="Sheet tips"
+      />
 
       {deleteOpen ? (
         <div

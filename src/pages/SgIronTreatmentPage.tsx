@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type Dispatch,
+  type KeyboardEvent,
+  type SetStateAction,
+} from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
@@ -18,6 +26,9 @@ import AppDatePicker from "../components/AppDatePicker";
 import PortalSelect from "../components/PortalSelect";
 import PartMasterSelect, { formatPartLabel } from "../components/PartMasterSelect";
 import PortalStatusBanner, { PortalLoadingPanel } from "../components/PortalStatusBanner";
+import SheetTipsHelp, { SheetTipsHelpButton } from "../components/SheetTipsHelp";
+import SheetFillableCell from "../components/SheetFillableCell";
+import { useSheetColumnFill } from "../hooks/useSheetColumnFill";
 import {
   blankSgIronHeader,
   blankSgIronRow,
@@ -89,6 +100,29 @@ function focusSgIronCell(row: number, col: number) {
   el.select();
 }
 
+type SgFillField = "parameterName" | "specification" | "remark" | `obs-${number}`;
+
+type SgFlatRow = SgIronRow & Record<string, string>;
+
+function flattenSgRow(row: SgIronRow, obsCount: number): SgFlatRow {
+  const flat = { ...row } as SgFlatRow;
+  for (let i = 0; i < obsCount; i++) {
+    flat[`obs-${i}`] = row.observations[i] ?? "";
+  }
+  return flat;
+}
+
+function unflattenSgRow(flat: SgFlatRow, obsCount: number): SgIronRow {
+  const observations = Array.from({ length: obsCount }, (_, i) => flat[`obs-${i}`] ?? "");
+  return {
+    id: flat.id,
+    parameterName: flat.parameterName,
+    specification: flat.specification,
+    remark: flat.remark,
+    observations,
+  };
+}
+
 export default function SgIronTreatmentPage() {
   const { user, loading: authLoading, logout } = useAuth();
   const navigate = useNavigate();
@@ -104,11 +138,51 @@ export default function SgIronTreatmentPage() {
   const [exporting, setExporting] = useState(false);
   const [status, setStatus] = useState("");
   const [statusType, setStatusType] = useState<"success" | "error" | "saving">("success");
+  const [helpOpen, setHelpOpen] = useState(false);
 
   const orgTitle = user?.organizationName || "Foundary";
   const obsCount = header.observationCount || 2;
   /** parameter, specification, obs..., remark */
   const navColCount = 2 + obsCount + 1;
+
+  const fillableFields = useMemo((): readonly SgFillField[] => {
+    const fields: SgFillField[] = ["parameterName", "specification"];
+    for (let i = 0; i < obsCount; i++) fields.push(`obs-${i}`);
+    fields.push("remark");
+    return fields;
+  }, [obsCount]);
+
+  const setSgFillRows = useCallback<Dispatch<SetStateAction<SgFlatRow[]>>>(
+    (action) => {
+      setRows((prev) => {
+        const current = prev.map((r) => flattenSgRow(r, obsCount));
+        const nextFlat = typeof action === "function" ? action(current) : action;
+        return nextFlat.map((r) => unflattenSgRow(r, obsCount));
+      });
+    },
+    [obsCount]
+  );
+
+  const {
+    isSelected,
+    selectCell,
+    fillFieldsDown,
+    fieldsForFill,
+    onFillKeyDown,
+  } = useSheetColumnFill({
+    fillableFields,
+    setRows: setSgFillRows,
+    fieldLabels: {
+      parameterName: "Parameter / Check",
+      specification: "Specification",
+      remark: "Remark",
+    },
+    onStatus: (msg) => {
+      setStatus(msg);
+      setStatusType("success");
+      window.setTimeout(() => setStatus(""), 2500);
+    },
+  });
 
   const loadDates = useCallback(async () => {
     try {
@@ -428,6 +502,7 @@ export default function SgIronTreatmentPage() {
           countLabel={`${rows.length} row${rows.length === 1 ? "" : "s"}`}
           actions={
             <div className="flex flex-wrap items-center gap-2">
+              <SheetTipsHelpButton onClick={() => setHelpOpen(true)} />
               <button
                 type="button"
                 onClick={() => navigate("/")}
@@ -748,61 +823,118 @@ export default function SgIronTreatmentPage() {
                           {index + 1}
                         </td>
                         <td className={td}>
-                          <input
-                            type="text"
-                            data-sgiron-row={index}
-                            data-sgiron-col={0}
-                            value={row.parameterName}
-                            onChange={(e) =>
-                              updateRowField(index, "parameterName", e.target.value)
+                          <SheetFillableCell
+                            selected={isSelected(index, "parameterName")}
+                            showFill={index < rows.length - 1}
+                            fillTitle="Fill down (Ctrl+D)"
+                            onFill={() =>
+                              fillFieldsDown(index, fieldsForFill(index, "parameterName"))
                             }
-                            onKeyDown={(e) => handleCellKeyDown(e, index, 0)}
-                            className={`${inputBase} text-left`}
-                            placeholder="Check / parameter"
-                          />
+                          >
+                            <input
+                              type="text"
+                              data-sgiron-row={index}
+                              data-sgiron-col={0}
+                              value={row.parameterName}
+                              onChange={(e) =>
+                                updateRowField(index, "parameterName", e.target.value)
+                              }
+                              onMouseDown={(e) => selectCell(index, "parameterName", e)}
+                              onKeyDown={(e) => {
+                                onFillKeyDown(e, index, "parameterName");
+                                handleCellKeyDown(e, index, 0);
+                              }}
+                              className={`${inputBase} text-left pr-6`}
+                              placeholder="Check / parameter"
+                              title="Ctrl+click multi-select · Shift+click range · Ctrl+D fill"
+                            />
+                          </SheetFillableCell>
                         </td>
                         <td className={td}>
-                          <input
-                            type="text"
-                            data-sgiron-row={index}
-                            data-sgiron-col={1}
-                            value={row.specification}
-                            onChange={(e) =>
-                              updateRowField(index, "specification", e.target.value)
+                          <SheetFillableCell
+                            selected={isSelected(index, "specification")}
+                            showFill={index < rows.length - 1}
+                            fillTitle="Fill down (Ctrl+D)"
+                            onFill={() =>
+                              fillFieldsDown(index, fieldsForFill(index, "specification"))
                             }
-                            onKeyDown={(e) => handleCellKeyDown(e, index, 1)}
-                            className={`${inputBase} text-center bg-amber-50`}
-                            placeholder="Spec"
-                          />
+                          >
+                            <input
+                              type="text"
+                              data-sgiron-row={index}
+                              data-sgiron-col={1}
+                              value={row.specification}
+                              onChange={(e) =>
+                                updateRowField(index, "specification", e.target.value)
+                              }
+                              onMouseDown={(e) => selectCell(index, "specification", e)}
+                              onKeyDown={(e) => {
+                                onFillKeyDown(e, index, "specification");
+                                handleCellKeyDown(e, index, 1);
+                              }}
+                              className={`${inputBase} text-center bg-amber-50 pr-6`}
+                              placeholder="Spec"
+                              title="Ctrl+click multi-select · Shift+click range · Ctrl+D fill"
+                            />
+                          </SheetFillableCell>
                         </td>
                         {Array.from({ length: obsCount }, (_, oi) => {
                           const colIndex = 2 + oi;
+                          const fillField = `obs-${oi}` as SgFillField;
                           return (
                             <td key={`obs-${oi}`} className={td}>
-                              <input
-                                type="text"
-                                data-sgiron-row={index}
-                                data-sgiron-col={colIndex}
-                                value={row.observations[oi] ?? ""}
-                                onChange={(e) => updateObs(index, oi, e.target.value)}
-                                onKeyDown={(e) => handleCellKeyDown(e, index, colIndex)}
-                                className={`${inputBase} text-center`}
-                                placeholder="—"
-                              />
+                              <SheetFillableCell
+                                selected={isSelected(index, fillField)}
+                                showFill={index < rows.length - 1}
+                                fillTitle="Fill down (Ctrl+D)"
+                                onFill={() =>
+                                  fillFieldsDown(index, fieldsForFill(index, fillField))
+                                }
+                              >
+                                <input
+                                  type="text"
+                                  data-sgiron-row={index}
+                                  data-sgiron-col={colIndex}
+                                  value={row.observations[oi] ?? ""}
+                                  onChange={(e) => updateObs(index, oi, e.target.value)}
+                                  onMouseDown={(e) => selectCell(index, fillField, e)}
+                                  onKeyDown={(e) => {
+                                    onFillKeyDown(e, index, fillField);
+                                    handleCellKeyDown(e, index, colIndex);
+                                  }}
+                                  className={`${inputBase} text-center pr-6`}
+                                  placeholder="—"
+                                  title="Ctrl+click multi-select · Shift+click range · Ctrl+D fill"
+                                />
+                              </SheetFillableCell>
                             </td>
                           );
                         })}
                         <td className={td}>
-                          <input
-                            type="text"
-                            data-sgiron-row={index}
-                            data-sgiron-col={2 + obsCount}
-                            value={row.remark}
-                            onChange={(e) => updateRowField(index, "remark", e.target.value)}
-                            onKeyDown={(e) => handleCellKeyDown(e, index, 2 + obsCount)}
-                            className={`${inputBase} text-left`}
-                            placeholder="—"
-                          />
+                          <SheetFillableCell
+                            selected={isSelected(index, "remark")}
+                            showFill={index < rows.length - 1}
+                            fillTitle="Fill down (Ctrl+D)"
+                            onFill={() =>
+                              fillFieldsDown(index, fieldsForFill(index, "remark"))
+                            }
+                          >
+                            <input
+                              type="text"
+                              data-sgiron-row={index}
+                              data-sgiron-col={2 + obsCount}
+                              value={row.remark}
+                              onChange={(e) => updateRowField(index, "remark", e.target.value)}
+                              onMouseDown={(e) => selectCell(index, "remark", e)}
+                              onKeyDown={(e) => {
+                                onFillKeyDown(e, index, "remark");
+                                handleCellKeyDown(e, index, 2 + obsCount);
+                              }}
+                              className={`${inputBase} text-left pr-6`}
+                              placeholder="—"
+                              title="Ctrl+click multi-select · Shift+click range · Ctrl+D fill"
+                            />
+                          </SheetFillableCell>
                         </td>
                         <td className={`${td} text-center print:hidden`}>
                           <button
@@ -836,6 +968,8 @@ export default function SgIronTreatmentPage() {
           </div>
         )}
       </div>
+
+      <SheetTipsHelp open={helpOpen} onClose={() => setHelpOpen(false)} title="Sheet tips" />
 
       {deleteOpen ? (
         <div

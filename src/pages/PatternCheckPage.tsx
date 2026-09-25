@@ -18,6 +18,9 @@ import AppDatePicker from "../components/AppDatePicker";
 import PortalSelect from "../components/PortalSelect";
 import PartMasterSelect, { formatPartLabel } from "../components/PartMasterSelect";
 import PortalStatusBanner, { PortalLoadingPanel } from "../components/PortalStatusBanner";
+import SheetTipsHelp, { SheetTipsHelpButton } from "../components/SheetTipsHelp";
+import SheetFillableCell from "../components/SheetFillableCell";
+import { useSheetColumnFill } from "../hooks/useSheetColumnFill";
 import {
   blankPatternCheckHeader,
   blankPatternCheckRow,
@@ -77,6 +80,8 @@ const metaLabel =
   "border border-slate-300 px-3 py-2 text-[11px] font-extrabold uppercase tracking-wide text-slate-800 bg-slate-50 whitespace-nowrap";
 const metaValue = "border border-slate-300 px-2 py-1.5 align-middle";
 
+const REMARKS_FILL_FIELD = ["remarks"] as const;
+
 /** Nav: part(0) + 13 checks + remarks */
 const NAV_COL_COUNT = 1 + PATTERN_CHECK_ITEMS.length + 1;
 
@@ -105,8 +110,28 @@ export default function PatternCheckPage() {
   const [exporting, setExporting] = useState(false);
   const [status, setStatus] = useState("");
   const [statusType, setStatusType] = useState<"success" | "error" | "saving">("success");
+  const [helpOpen, setHelpOpen] = useState(false);
 
   const orgTitle = user?.organizationName || "Foundary";
+
+  const flashFillStatus = useCallback((message: string) => {
+    setStatus(message);
+    setStatusType("success");
+    window.setTimeout(() => setStatus(""), 2500);
+  }, []);
+
+  const {
+    selFields,
+    isSelected,
+    selectCell,
+    onFillKeyDown,
+    fillFieldsDown,
+    fieldsForFill,
+  } = useSheetColumnFill({
+    fillableFields: REMARKS_FILL_FIELD,
+    setRows,
+    onStatus: flashFillStatus,
+  });
 
   const loadDates = useCallback(async () => {
     try {
@@ -263,7 +288,7 @@ export default function PatternCheckPage() {
       await exportFormalExcel({
         companyName: orgTitle,
         title: "Daily Check Sheet for Production Pattern",
-        formRef: header.docRef.trim() || "MF/PROD/F-07",
+        formRef: header.docRef.trim() || undefined,
         meta: [
           { label: "Date", value: formatDisplayDate(filterDate) },
         ],
@@ -395,6 +420,7 @@ export default function PatternCheckPage() {
           countLabel={`${rows.length} row${rows.length === 1 ? "" : "s"}`}
           actions={
             <div className="flex flex-wrap items-center gap-2">
+              <SheetTipsHelpButton onClick={() => setHelpOpen(true)} />
               <button
                 type="button"
                 onClick={() => navigate("/")}
@@ -681,18 +707,45 @@ export default function PatternCheckPage() {
                           );
                         })}
                         <td className={td}>
-                          <input
-                            type="text"
-                            data-pattern-row={index}
-                            data-pattern-col={1 + PATTERN_CHECK_ITEMS.length}
-                            value={row.remarks}
-                            onChange={(e) => updateRow(index, "remarks", e.target.value)}
-                            onKeyDown={(e) =>
-                              handleCellKeyDown(e, index, 1 + PATTERN_CHECK_ITEMS.length)
+                          <SheetFillableCell
+                            selected={isSelected(index, "remarks")}
+                            showFill={index < rows.length - 1}
+                            onFill={() =>
+                              fillFieldsDown(index, fieldsForFill(index, "remarks"))
                             }
-                            className={`${inputBase} text-left`}
-                            placeholder="Remarks / actions"
-                          />
+                            fillTitle={
+                              isSelected(index, "remarks") && selFields.length > 1
+                                ? `Fill ${selFields.length} selected columns down (Ctrl+D)`
+                                : "Fill down (Ctrl+D)"
+                            }
+                          >
+                            <input
+                              type="text"
+                              data-pattern-row={index}
+                              data-pattern-col={1 + PATTERN_CHECK_ITEMS.length}
+                              value={row.remarks}
+                              onChange={(e) => updateRow(index, "remarks", e.target.value)}
+                              onMouseDown={(e) => selectCell(index, "remarks", e)}
+                              onKeyDown={(e) => {
+                                onFillKeyDown(e, index, "remarks");
+                                if (
+                                  (e.ctrlKey || e.metaKey) &&
+                                  (e.key === "d" ||
+                                    e.key === "D" ||
+                                    e.key === "ArrowDown")
+                                ) {
+                                  return;
+                                }
+                                handleCellKeyDown(
+                                  e,
+                                  index,
+                                  1 + PATTERN_CHECK_ITEMS.length
+                                );
+                              }}
+                              className={`${inputBase} pr-6 text-left`}
+                              placeholder="Remarks / actions"
+                            />
+                          </SheetFillableCell>
                         </td>
                         <td className={`${td} text-center print:hidden`}>
                           <button
@@ -726,6 +779,12 @@ export default function PatternCheckPage() {
           </div>
         )}
       </div>
+
+      <SheetTipsHelp
+        open={helpOpen}
+        onClose={() => setHelpOpen(false)}
+        title="Pattern check sheet tips"
+      />
 
       {deleteOpen ? (
         <div

@@ -19,6 +19,9 @@ import PortalSelect from "../components/PortalSelect";
 import PartMasterSelect from "../components/PartMasterSelect";
 import PortalDocRefInput from "../components/PortalDocRefInput";
 import PortalStatusBanner, { PortalLoadingPanel } from "../components/PortalStatusBanner";
+import SheetTipsHelp, { SheetTipsHelpButton } from "../components/SheetTipsHelp";
+import SheetFillableCell from "../components/SheetFillableCell";
+import { useSheetColumnFill } from "../hooks/useSheetColumnFill";
 import {
   blankScrapHeader,
   blankScrapRow,
@@ -87,6 +90,7 @@ const metaLabel =
 const metaValue = "border border-slate-300 px-2 py-1.5 align-middle";
 
 const TEXT_FIELDS = ["reason", "quantity", "remark"] as const;
+const FILLABLE_FIELDS = TEXT_FIELDS;
 const NAV_COL_COUNT = TEXT_FIELDS.length;
 
 function focusSnCell(row: number, col: number) {
@@ -114,6 +118,7 @@ export default function ScrapNotePage() {
   const [exporting, setExporting] = useState(false);
   const [status, setStatus] = useState("");
   const [statusType, setStatusType] = useState<"success" | "error" | "saving">("success");
+  const [helpOpen, setHelpOpen] = useState(false);
 
   const orgName = user?.organizationName || "Foundary";
 
@@ -280,6 +285,22 @@ export default function ScrapNotePage() {
     focusSnCell(nextRow, nextCol);
   };
 
+  const {
+    isSelected,
+    selectCell,
+    fillFieldsDown,
+    fieldsForFill,
+    onFillKeyDown,
+  } = useSheetColumnFill({
+    fillableFields: FILLABLE_FIELDS,
+    setRows,
+    onStatus: (msg) => {
+      setStatus(msg);
+      setStatusType("success");
+      window.setTimeout(() => setStatus(""), 2500);
+    },
+  });
+
   const handleExport = async () => {
     const date = String(header.reportDate || filterDate).trim();
     const partNo = String(header.partNo || filterPartNo).trim();
@@ -439,6 +460,7 @@ export default function ScrapNotePage() {
           countLabel={`${rows.length} line${rows.length === 1 ? "" : "s"}`}
           actions={
             <div className="flex flex-wrap items-center gap-2">
+              <SheetTipsHelpButton onClick={() => setHelpOpen(true)} />
               <button
                 type="button"
                 onClick={() => navigate("/")}
@@ -684,21 +706,33 @@ export default function ScrapNotePage() {
                         </td>
                         {TEXT_FIELDS.map((field, fi) => (
                           <td key={field} className={td}>
-                            <input
-                              data-sn-row={index}
-                              data-sn-col={fi}
-                              value={row[field]}
-                              onChange={(e) => updateRow(index, field, e.target.value)}
-                              onKeyDown={(e) => handleCellKeyDown(e, index, fi)}
-                              className={`${inputBase} ${field === "quantity" ? "text-center" : ""}`}
-                              placeholder={
-                                field === "reason"
-                                  ? "Reason"
-                                  : field === "quantity"
-                                    ? "Qty"
-                                    : "Remark"
-                              }
-                            />
+                            <SheetFillableCell
+                              selected={isSelected(index, field)}
+                              showFill={index < rows.length - 1}
+                              fillTitle="Fill down (Ctrl+D)"
+                              onFill={() => fillFieldsDown(index, fieldsForFill(index, field))}
+                            >
+                              <input
+                                data-sn-row={index}
+                                data-sn-col={fi}
+                                value={row[field]}
+                                onChange={(e) => updateRow(index, field, e.target.value)}
+                                onMouseDown={(e) => selectCell(index, field, e)}
+                                onKeyDown={(e) => {
+                                  onFillKeyDown(e, index, field);
+                                  handleCellKeyDown(e, index, fi);
+                                }}
+                                className={`${inputBase} pr-6 ${field === "quantity" ? "text-center" : ""}`}
+                                placeholder={
+                                  field === "reason"
+                                    ? "Reason"
+                                    : field === "quantity"
+                                      ? "Qty"
+                                      : "Remark"
+                                }
+                                title="Ctrl+click multi-select · Shift+click range · Ctrl+D fill"
+                              />
+                            </SheetFillableCell>
                           </td>
                         ))}
                         <td className={`${td} text-center`}>
@@ -720,6 +754,12 @@ export default function ScrapNotePage() {
           </div>
         )}
       </div>
+
+      <SheetTipsHelp
+        open={helpOpen}
+        onClose={() => setHelpOpen(false)}
+        title="Sheet tips"
+      />
 
       {deleteOpen ? (
         <div

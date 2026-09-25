@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type Dispatch,
+  type KeyboardEvent,
+  type SetStateAction,
+} from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
@@ -16,6 +24,9 @@ import PortalPageHeader, { PORTAL_PAGE_CLASS } from "../components/PortalPageHea
 import PortalSelect from "../components/PortalSelect";
 import PortalDocRefInput from "../components/PortalDocRefInput";
 import PortalStatusBanner, { PortalLoadingPanel } from "../components/PortalStatusBanner";
+import SheetTipsHelp, { SheetTipsHelpButton } from "../components/SheetTipsHelp";
+import SheetFillableCell from "../components/SheetFillableCell";
+import { useSheetColumnFill } from "../hooks/useSheetColumnFill";
 import {
   blankDailyWorkHeader,
   blankDailyWorkRow,
@@ -62,6 +73,28 @@ function focusDwCell(row: number, col: number) {
   el.select();
 }
 
+type DwFillField = "activityName" | "frequency" | `day-${number}`;
+
+type DwFlatRow = DailyWorkRow & Record<string, string>;
+
+function flattenDwRow(row: DailyWorkRow): DwFlatRow {
+  const flat = { ...row } as DwFlatRow;
+  for (let i = 0; i < DAY_COUNT; i++) {
+    flat[`day-${i}`] = row.dayMarks[i] ?? "";
+  }
+  return flat;
+}
+
+function unflattenDwRow(flat: DwFlatRow): DailyWorkRow {
+  const dayMarks = Array.from({ length: DAY_COUNT }, (_, i) => flat[`day-${i}`] ?? "");
+  return {
+    id: flat.id,
+    activityName: flat.activityName,
+    frequency: flat.frequency,
+    dayMarks,
+  };
+}
+
 export default function DailyWorkManagementPage() {
   const { user, loading: authLoading, logout } = useAuth();
   const navigate = useNavigate();
@@ -81,7 +114,45 @@ export default function DailyWorkManagementPage() {
   const [exporting, setExporting] = useState(false);
   const [status, setStatus] = useState("");
   const [statusType, setStatusType] = useState<"success" | "error" | "saving">("success");
+  const [helpOpen, setHelpOpen] = useState(false);
   const orgTitle = user?.organizationName || "Foundary";
+
+  const fillableFields = useMemo((): readonly DwFillField[] => {
+    const fields: DwFillField[] = ["activityName", "frequency"];
+    for (let i = 0; i < DAY_COUNT; i++) fields.push(`day-${i}`);
+    return fields;
+  }, []);
+
+  const setDwFillRows = useCallback<Dispatch<SetStateAction<DwFlatRow[]>>>(
+    (action) => {
+      setRows((prev) => {
+        const current = prev.map((r) => flattenDwRow(r));
+        const nextFlat = typeof action === "function" ? action(current) : action;
+        return nextFlat.map((r) => unflattenDwRow(r));
+      });
+    },
+    []
+  );
+
+  const {
+    isSelected,
+    selectCell,
+    fillFieldsDown,
+    fieldsForFill,
+    onFillKeyDown,
+  } = useSheetColumnFill({
+    fillableFields,
+    setRows: setDwFillRows,
+    fieldLabels: {
+      activityName: "Activity",
+      frequency: "Frequency",
+    },
+    onStatus: (msg) => {
+      setStatus(msg);
+      setStatusType("success");
+      window.setTimeout(() => setStatus(""), 2500);
+    },
+  });
 
   const loadSheets = useCallback(async () => {
     try {
@@ -438,6 +509,7 @@ export default function DailyWorkManagementPage() {
           countLabel={`${rows.length} activit${rows.length === 1 ? "y" : "ies"}`}
           actions={
             <div className="flex flex-wrap items-center gap-2">
+              <SheetTipsHelpButton onClick={() => setHelpOpen(true)} />
               <button
                 type="button"
                 onClick={() => navigate("/")}
@@ -684,42 +756,86 @@ export default function DailyWorkManagementPage() {
                           {index + 1}
                         </td>
                         <td className={td}>
-                          <input
-                            data-dw-row={index}
-                            data-dw-col={0}
-                            value={row.activityName}
-                            onChange={(e) => updateRow(index, "activityName", e.target.value)}
-                            onKeyDown={(e) => handleCellKeyDown(e, index, 0)}
-                            className={inputBase}
-                            placeholder="Activity"
-                          />
-                        </td>
-                        <td className={td}>
-                          <input
-                            data-dw-row={index}
-                            data-dw-col={1}
-                            value={row.frequency}
-                            onChange={(e) => updateRow(index, "frequency", e.target.value)}
-                            onKeyDown={(e) => handleCellKeyDown(e, index, 1)}
-                            className={inputBase}
-                            placeholder="Daily / Weekly…"
-                          />
-                        </td>
-                        {row.dayMarks.map((mark, dayIndex) => (
-                          <td key={dayIndex} className={td}>
+                          <SheetFillableCell
+                            selected={isSelected(index, "activityName")}
+                            showFill={index < rows.length - 1}
+                            fillTitle="Fill down (Ctrl+D)"
+                            onFill={() =>
+                              fillFieldsDown(index, fieldsForFill(index, "activityName"))
+                            }
+                          >
                             <input
                               data-dw-row={index}
-                              data-dw-col={2 + dayIndex}
-                              value={mark}
-                              onChange={(e) => updateDay(index, dayIndex, e.target.value)}
-                              onDoubleClick={() => toggleDay(index, dayIndex)}
-                              onKeyDown={(e) => handleCellKeyDown(e, index, 2 + dayIndex)}
-                              className={`${inputBase} text-center px-0`}
-                              maxLength={2}
-                              title="Double-click to toggle ✓"
+                              data-dw-col={0}
+                              value={row.activityName}
+                              onChange={(e) => updateRow(index, "activityName", e.target.value)}
+                              onMouseDown={(e) => selectCell(index, "activityName", e)}
+                              onKeyDown={(e) => {
+                                onFillKeyDown(e, index, "activityName");
+                                handleCellKeyDown(e, index, 0);
+                              }}
+                              className={`${inputBase} pr-6`}
+                              placeholder="Activity"
+                              title="Ctrl+click multi-select · Shift+click range · Ctrl+D fill"
                             />
-                          </td>
-                        ))}
+                          </SheetFillableCell>
+                        </td>
+                        <td className={td}>
+                          <SheetFillableCell
+                            selected={isSelected(index, "frequency")}
+                            showFill={index < rows.length - 1}
+                            fillTitle="Fill down (Ctrl+D)"
+                            onFill={() =>
+                              fillFieldsDown(index, fieldsForFill(index, "frequency"))
+                            }
+                          >
+                            <input
+                              data-dw-row={index}
+                              data-dw-col={1}
+                              value={row.frequency}
+                              onChange={(e) => updateRow(index, "frequency", e.target.value)}
+                              onMouseDown={(e) => selectCell(index, "frequency", e)}
+                              onKeyDown={(e) => {
+                                onFillKeyDown(e, index, "frequency");
+                                handleCellKeyDown(e, index, 1);
+                              }}
+                              className={`${inputBase} pr-6`}
+                              placeholder="Daily / Weekly…"
+                              title="Ctrl+click multi-select · Shift+click range · Ctrl+D fill"
+                            />
+                          </SheetFillableCell>
+                        </td>
+                        {row.dayMarks.map((mark, dayIndex) => {
+                          const fillField = `day-${dayIndex}` as DwFillField;
+                          return (
+                            <td key={dayIndex} className={td}>
+                              <SheetFillableCell
+                                selected={isSelected(index, fillField)}
+                                showFill={index < rows.length - 1}
+                                fillTitle="Fill down (Ctrl+D)"
+                                onFill={() =>
+                                  fillFieldsDown(index, fieldsForFill(index, fillField))
+                                }
+                              >
+                                <input
+                                  data-dw-row={index}
+                                  data-dw-col={2 + dayIndex}
+                                  value={mark}
+                                  onChange={(e) => updateDay(index, dayIndex, e.target.value)}
+                                  onDoubleClick={() => toggleDay(index, dayIndex)}
+                                  onMouseDown={(e) => selectCell(index, fillField, e)}
+                                  onKeyDown={(e) => {
+                                    onFillKeyDown(e, index, fillField);
+                                    handleCellKeyDown(e, index, 2 + dayIndex);
+                                  }}
+                                  className={`${inputBase} text-center px-0 pr-6`}
+                                  maxLength={2}
+                                  title="Double-click to toggle ✓ · Ctrl+D fill"
+                                />
+                              </SheetFillableCell>
+                            </td>
+                          );
+                        })}
                         <td className={`${td} text-center`}>
                           <button
                             type="button"
@@ -739,6 +855,8 @@ export default function DailyWorkManagementPage() {
           </div>
         )}
       </div>
+
+      <SheetTipsHelp open={helpOpen} onClose={() => setHelpOpen(false)} title="Sheet tips" />
 
       {deleteOpen ? (
         <div

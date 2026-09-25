@@ -74,6 +74,7 @@ import MachineBreakdownSummaryPage from "./pages/MachineBreakdownSummaryPage";
 import PreventiveMaintenanceSchedulePage from "./pages/PreventiveMaintenanceSchedulePage";
 import MachineHistoryCardPage from "./pages/MachineHistoryCardPage";
 import PartMasterPage from "./pages/PartMasterPage";
+import MasterListPage from "./pages/MasterListPage";
 import InwardRegisterPage from "./pages/InwardRegisterPage";
 import StoreDispatchPage from "./pages/StoreDispatchPage";
 import PartStorePage from "./pages/PartStorePage";
@@ -157,6 +158,16 @@ export default function App() {
           <Route
             path="/quality/process-card"
             element={<QualityUploadRegisterPage registerKey="process_card" />}
+          />
+          <Route
+            path="/quality/test-certificate"
+            element={<QualityUploadRegisterPage registerKey="test_certificate" />}
+          />
+          <Route
+            path="/quality/statistical-process-control"
+            element={
+              <QualityUploadRegisterPage registerKey="statistical_process_control" />
+            }
           />
           <Route
             path="/quality/microstructure-report"
@@ -323,6 +334,7 @@ export default function App() {
             element={<MachineHistoryCardPage />}
           />
           <Route path="/production/part-master" element={<PartMasterPage />} />
+          <Route path="/master-list/:listKey" element={<MasterListPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>

@@ -10,6 +10,7 @@ export type PartPick = {
   code: string;
   cardNo: string;
   listType: PartListType | "";
+  castingCavity?: string;
 };
 
 export function formatPartLabel(part: Pick<PartPick, "partName" | "partNumber">): string {
@@ -23,6 +24,9 @@ function toPick(part: PartPick | PartMasterRow): PartPick {
     code: String(part.code || "").trim(),
     cardNo: String(part.cardNo || "").trim(),
     listType: (part.listType || "") as PartListType | "",
+    castingCavity: String(
+      "castingCavity" in part ? (part as PartMasterRow).castingCavity || "" : part.castingCavity || ""
+    ).trim(),
   };
 }
 
@@ -85,6 +89,33 @@ export function formatPartPicksLabel(parts: PartPick[]): string {
   return parts.map(formatPartLabel).filter(Boolean).join(", ");
 }
 
+/** Pull the name or the number out of a stored "Name / Number" label. */
+function partPiece(raw: string, which: "name" | "number"): string {
+  const text = String(raw || "").trim();
+  if (!text) return "";
+  if (text.startsWith("[")) {
+    return parsePartPicks(text)
+      .map((part) =>
+        which === "name"
+          ? part.partName.trim() || part.partNumber.trim()
+          : part.partNumber.trim() || part.partName.trim()
+      )
+      .filter(Boolean)
+      .join(", ");
+  }
+  return text
+    .split(/\s*,\s*/)
+    .map((piece) => {
+      const bits = piece.split(" / ").map((part) => part.trim()).filter(Boolean);
+      if (bits.length >= 2) {
+        return which === "name" ? bits.slice(0, -1).join(" / ") : bits[bits.length - 1];
+      }
+      return bits[0] || "";
+    })
+    .filter(Boolean)
+    .join(", ");
+}
+
 type ListFilter = "all" | PartListType;
 
 type Props = {
@@ -99,6 +130,8 @@ type Props = {
   className?: string;
   compact?: boolean;
   defaultListFilter?: ListFilter;
+  /** Name fields show the part name. Number fields show the part number. Combined fields keep both. */
+  show?: "name" | "number" | "both";
 };
 
 export default function PartMasterSelect({
@@ -113,6 +146,7 @@ export default function PartMasterSelect({
   className = "",
   compact = true,
   defaultListFilter = "all",
+  show,
 }: Props) {
   const { parts, loading } = usePartMaster();
   const [open, setOpen] = useState(false);
@@ -133,15 +167,22 @@ export default function PartMasterSelect({
     [multiple, selectedParts, value]
   );
 
-  const display = multiple
+  const storedLabel = multiple
     ? formatPartPicksLabel(many)
     : value.trim() || formatPartLabel({ partName, partNumber });
+  const mode = show ?? (partName.trim() ? "name" : "both");
+  const display =
+    mode === "name"
+      ? partPiece(storedLabel, "name")
+      : mode === "number"
+        ? partNumber.trim() || partPiece(storedLabel, "number")
+        : storedLabel;
 
   const selected = useMemo(() => {
     if (multiple) return null;
     const qName = partName.trim().toLowerCase();
     const qNum = partNumber.trim().toLowerCase();
-    const qVal = display.trim().toLowerCase();
+    const qVal = storedLabel.trim().toLowerCase();
     return (
       parts.find((p) => {
         const label = formatPartLabel(p).toLowerCase();
@@ -154,7 +195,7 @@ export default function PartMasterSelect({
         return false;
       }) || null
     );
-  }, [multiple, parts, partName, partNumber, display]);
+  }, [multiple, parts, partName, partNumber, storedLabel]);
 
   const selectedKeys = useMemo(() => new Set(many.map(partKey)), [many]);
 
@@ -387,6 +428,7 @@ export default function PartMasterSelect({
             setQuery("");
           }}
           placeholder={placeholder}
+          title={storedLabel && storedLabel !== display ? storedLabel : undefined}
           className={`w-full ${inputH} pl-1.5 pr-7 text-[11px] font-bold text-slate-800 bg-white outline-none focus:ring-2 focus:ring-[#1b365d]/20 rounded-lg ${
             hasValue && !open ? "text-slate-800" : ""
           }`}
