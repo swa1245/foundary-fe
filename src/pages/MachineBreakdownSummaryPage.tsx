@@ -48,6 +48,7 @@ const th = PORTAL_TH;
 const td = PORTAL_TD;
 const inputBase = PORTAL_INPUT;
 const fieldLabel = PORTAL_FIELD_LABEL;
+const PAGE_SIZE = 20;
 
 function currentYear() {
   return new Date().getFullYear();
@@ -74,6 +75,7 @@ export default function MachineBreakdownSummaryPage() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [status, setStatus] = useState("");
   const [statusType, setStatusType] = useState<"success" | "error" | "saving">("success");
+  const [currentPage, setCurrentPage] = useState(1);
 
   const orgTitle = user?.organizationName || "Foundary";
   const orgAddress = user?.organizationAddress || "";
@@ -92,6 +94,14 @@ export default function MachineBreakdownSummaryPage() {
     const total = MONTH_KEYS.reduce((sum, k) => sum + nums[k], 0);
     return { monthTotals: totals, grandTotal: Math.round((total + Number.EPSILON) * 100) / 100 };
   }, [machines]);
+
+  const totalPages = Math.max(1, Math.ceil(machines.length / PAGE_SIZE));
+  const pageStart = machines.length === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1;
+  const pageEnd = Math.min(currentPage * PAGE_SIZE, machines.length);
+  const pageRows = useMemo(() => {
+    const start = (currentPage - 1) * PAGE_SIZE;
+    return machines.slice(start, start + PAGE_SIZE).map((row, i) => ({ row, index: start + i }));
+  }, [machines, currentPage]);
 
   const loadYears = useCallback(async () => {
     try {
@@ -117,6 +127,7 @@ export default function MachineBreakdownSummaryPage() {
           total: rowTotal({ ...emptyMonths(), ...(m.months || {}) }),
         }))
       );
+      setCurrentPage(1);
     } catch (err) {
       setMachines([]);
       setNote("");
@@ -137,6 +148,10 @@ export default function MachineBreakdownSummaryPage() {
     void loadReport(year);
   }, [user, year, loadReport]);
 
+  useEffect(() => {
+    if (currentPage > totalPages) setCurrentPage(totalPages);
+  }, [currentPage, totalPages]);
+
   const handleMonthChange = (index: number, monthKey: MonthKey, value: string) => {
     setMachines((prev) =>
       prev.map((row, i) => {
@@ -154,7 +169,11 @@ export default function MachineBreakdownSummaryPage() {
   };
 
   const addRow = () => {
-    setMachines((prev) => [...prev, blankMachine(prev.length + 1)]);
+    setMachines((prev) => {
+      const next = [...prev, blankMachine(prev.length + 1)];
+      setCurrentPage(Math.max(1, Math.ceil(next.length / PAGE_SIZE)));
+      return next;
+    });
   };
 
   const removeRow = (index: number) => {
@@ -409,7 +428,7 @@ export default function MachineBreakdownSummaryPage() {
                       </td>
                     </tr>
                   ) : (
-                    machines.map((m, index) => (
+                    pageRows.map(({ row: m, index }) => (
                       <tr key={`${m.srNo}-${index}`} className={index % 2 === 1 ? "bg-slate-50/50" : "bg-white"}>
                         <td className={`${td} py-1.5 font-extrabold text-slate-500`}>{m.srNo}</td>
                         <td className={td}>
@@ -475,6 +494,35 @@ export default function MachineBreakdownSummaryPage() {
                   </tfoot>
                 ) : null}
               </table>
+              {machines.length > 0 ? (
+                <div className="sticky left-0 z-20 box-border px-4 py-3 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 print:hidden">
+                  <span className="text-[11px] text-slate-500 font-bold whitespace-nowrap">
+                    {pageStart}–{pageEnd} of {machines.length}
+                    {totalPages > 1 ? ` · Page ${currentPage} / ${totalPages}` : ""}
+                    <span className="text-slate-400 font-semibold"> · {PAGE_SIZE} / page</span>
+                  </span>
+                  {totalPages > 1 ? (
+                    <div className="flex items-center gap-2 flex-none">
+                      <button
+                        type="button"
+                        disabled={currentPage <= 1}
+                        onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                        className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-[#1b365d] hover:text-white hover:border-[#1b365d] disabled:opacity-35 disabled:hover:bg-white disabled:hover:text-slate-700 transition-all text-xs font-bold whitespace-nowrap"
+                      >
+                        Prev
+                      </button>
+                      <button
+                        type="button"
+                        disabled={currentPage >= totalPages}
+                        onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                        className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-[#1b365d] hover:text-white hover:border-[#1b365d] disabled:opacity-35 disabled:hover:bg-white disabled:hover:text-slate-700 transition-all text-xs font-bold whitespace-nowrap"
+                      >
+                        Next
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
           </PortalSheetBanner>
         )}

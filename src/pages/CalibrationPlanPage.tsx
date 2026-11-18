@@ -159,14 +159,17 @@ export default function CalibrationPlanPage() {
     }
   }, []);
 
-  const loadPlan = useCallback(async (year: string) => {
-    if (!year) return;
+  const loadSheet = useCallback(async (id: number) => {
+    if (!id) return;
     setLoading(true);
     try {
-      const data = await getCalibrationPlan(year);
+      const data = await getCalibrationPlan(id);
+      const year = data.header.planYear || currentYear();
+      setPlanYear(year);
       setHeader({
         ...blankCalibrationHeader(year),
         ...data.header,
+        id: data.header.id,
         planYear: year,
         periodStart: data.found ? data.header.periodStart : "",
         periodEnd: data.found ? data.header.periodEnd : "",
@@ -185,23 +188,38 @@ export default function CalibrationPlanPage() {
       console.error(err);
       setStatus(err instanceof Error ? err.message : "Failed to load plan");
       setStatusType("error");
-      setHeader(blankCalibrationHeader(year));
-      setRows([blankCalibrationRow()]);
-      setRevisions([blankRevisionRow()]);
     } finally {
       setLoading(false);
     }
   }, []);
 
-  useEffect(() => {
-    void loadYears();
-  }, [loadYears]);
+  const startNew = () => {
+    const year = currentYear();
+    setPlanYear(year);
+    setHeader(blankCalibrationHeader(year));
+    setRows([blankCalibrationRow()]);
+    setRevisions([blankRevisionRow()]);
+    setStatus("");
+  };
 
   useEffect(() => {
-    void loadPlan(planYear);
-  }, [planYear, loadPlan]);
+    let cancel = false;
+    (async () => {
+      try {
+        const years = await listCalibrationPlanYears();
+        if (cancel) return;
+        setSavedYears(years);
+        if (years[0]?.id) await loadSheet(years[0].id);
+      } catch (err) {
+        console.error(err);
+      }
+    })();
+    return () => {
+      cancel = true;
+    };
+  }, [loadSheet]);
 
-  const isSelectedSaved = savedYears.some((y) => y.year === planYear);
+  const isSelectedSaved = Boolean(header.id) && savedYears.some((y) => y.id === header.id);
 
   const updateHeader = (field: keyof CalibrationHeader, value: string) => {
     setHeader((prev) => {
@@ -219,7 +237,7 @@ export default function CalibrationPlanPage() {
       if (value) {
         const y = value.slice(0, 4);
         next.planYear = y;
-        if (planYear !== y) setPlanYear(y);
+        setPlanYear(y);
       }
       return next;
     });
@@ -300,7 +318,7 @@ export default function CalibrationPlanPage() {
         revisions
       );
       setPlanYear(year);
-      setHeader({ ...blankCalibrationHeader(year), ...data.header });
+      setHeader({ ...blankCalibrationHeader(year), ...data.header, id: data.header.id, planYear: year });
       setRows(
         data.rows.length > 0
           ? data.rows.map((r) => ({ ...blankCalibrationRow(), ...r }))
@@ -324,15 +342,15 @@ export default function CalibrationPlanPage() {
   };
 
   const handleDelete = async () => {
-    if (!planYear || !isSelectedSaved) return;
+    if (!header.id || !isSelectedSaved) return;
     setDeleting(true);
     try {
-      await deleteCalibrationPlan(planYear);
+      await deleteCalibrationPlan(header.id);
       setDeleteOpen(false);
       const years = await listCalibrationPlanYears();
       setSavedYears(years);
-      const next = years[0]?.year || currentYear();
-      setPlanYear(next);
+      if (years[0]?.id) await loadSheet(years[0].id);
+      else startNew();
       setStatus("Plan deleted.");
       setStatusType("success");
       setTimeout(() => setStatus(""), 3000);
@@ -429,6 +447,10 @@ export default function CalibrationPlanPage() {
                 <ArrowLeft className="w-3.5 h-3.5" />
                 Back
               </button>
+              <button type="button" onClick={startNew} className={PORTAL_BTN_SECONDARY}>
+                <Plus className="w-3.5 h-3.5" />
+                New sheet
+              </button>
               <button type="button" onClick={addRow} className={PORTAL_BTN_SECONDARY}>
                 <Plus className="w-3.5 h-3.5" />
                 Add row
@@ -504,23 +526,32 @@ export default function CalibrationPlanPage() {
             </div>
           </div>
           <div className="flex flex-col min-w-[200px]">
-            <label className={fieldLabel}>Saved plans</label>
+            <label className={fieldLabel}>Saved sheets</label>
             <PortalSelect
-              value={isSelectedSaved ? planYear : ""}
+              value={header.id ? String(header.id) : ""}
               onChange={(v) => {
-                if (v) setPlanYear(v);
+                if (!v) {
+                  startNew();
+                  return;
+                }
+                void loadSheet(Number(v));
               }}
               options={savedYears.map((y) => ({
-                value: y.year,
-                label:
+                value: String(y.id),
+                label: [
+                  y.docRef,
+                  y.year,
                   y.periodStart && y.periodEnd
-                    ? `${y.year} · ${formatDisplayDate(y.periodStart)}–${formatDisplayDate(y.periodEnd)}`
-                    : y.year,
+                    ? `${formatDisplayDate(y.periodStart)}–${formatDisplayDate(y.periodEnd)}`
+                    : "",
+                ]
+                  .filter(Boolean)
+                  .join(" · ") || `Sheet ${y.id}`,
               }))}
-              placeholder={savedYears.length ? "Open saved plan" : "No saved plans yet"}
+              placeholder={savedYears.length ? "Open saved sheet" : "No saved sheets yet"}
               searchable
-              className="w-56"
-              menuTitle="Saved plans"
+              className="w-72"
+              menuTitle="Saved sheets"
             />
           </div>
           <div className="flex items-center gap-4 text-[11px] font-bold text-slate-600 self-end pb-2">
@@ -822,7 +853,7 @@ export default function CalibrationPlanPage() {
           <div className="relative bg-white rounded-2xl shadow-xl border border-slate-200 p-5 w-full max-w-md">
             <h3 className="text-sm font-extrabold text-slate-900">Delete calibration plan?</h3>
             <p className="mt-2 text-xs font-semibold text-slate-600">
-              Plan for year {planYear} will be removed permanently.
+              This sheet will be removed. Other saved sheets stay.
             </p>
             <div className="mt-4 flex justify-end gap-2">
               <button

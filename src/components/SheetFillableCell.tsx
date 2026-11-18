@@ -30,8 +30,12 @@ export default function SheetFillableCell({
         <button
           type="button"
           tabIndex={-1}
-          onClick={onFill}
-          className="absolute right-0.5 top-1/2 -translate-y-1/2 p-0.5 rounded text-slate-300 opacity-0 group-hover/fill:opacity-100 hover:text-[#1b365d] hover:bg-slate-100 transition-opacity z-10"
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            onFill();
+          }}
+          className="absolute right-0.5 top-1/2 -translate-y-1/2 p-0.5 rounded text-slate-400 opacity-70 group-hover/fill:opacity-100 hover:text-[#1b365d] hover:bg-slate-100 transition-opacity z-10"
           title={fillTitle}
         >
           <ArrowDownToLine className="w-3 h-3" />

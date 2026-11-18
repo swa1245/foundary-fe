@@ -36,7 +36,6 @@ const CATEGORY_ICONS: Record<string, LucideIcon> = {
   store: Package,
   purchase: ShoppingCart,
   maintenance: LayoutGrid,
-  registers: Package,
 };
 
 type Props = {

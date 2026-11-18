@@ -12,10 +12,13 @@ import {
 import {
   ArrowLeft,
   BarChart3,
+  Calendar,
+  CalendarDays,
   ClipboardList,
   FileSpreadsheet,
   Loader2,
   Plus,
+  RefreshCw,
   Save,
   Trash2,
 } from "lucide-react";
@@ -37,6 +40,7 @@ import {
   PORTAL_TH,
 } from "../components/portalFormChrome";
 import AppDatePicker from "../components/AppDatePicker";
+import PerformanceDatasheetPanel from "../components/PerformanceDatasheetPanel";
 import PortalSelect from "../components/PortalSelect";
 import PortalStatusBanner, { PortalLoadingPanel } from "../components/PortalStatusBanner";
 import {
@@ -55,6 +59,34 @@ import {
   type CompanyLevelHeader,
   type CompanyLevelRow,
 } from "../api/companyLevelData";
+import {
+  applyDatasheetFooterToCompanyRows,
+  applyDatasheetFormulas,
+  computeDatasheetFooter,
+  createEmptyDatasheetRow,
+  enumerateCompanyMonthColumns,
+  formatDatasheetPeriodLabel,
+  getPerformanceDatasheet,
+  isComputedDatasheetKey,
+  PERF_DATASHEET_COLUMNS,
+  savePerformanceDatasheet,
+  type PerformanceDatasheetRow,
+  type SavedDatasheetPeriod,
+} from "../api/performanceDatasheet";
+
+type CompanyViewMode = "company-level" | "performance-datasheet";
+
+const COMPANY_VIEW_STORAGE_KEY = "foundary-mr-company-level-view";
+
+function readStoredCompanyView(): CompanyViewMode {
+  try {
+    const stored = localStorage.getItem(COMPANY_VIEW_STORAGE_KEY);
+    if (stored === "performance-datasheet" || stored === "company-level") return stored;
+  } catch {
+    /* ignore */
+  }
+  return "company-level";
+}
 
 function parseDateString(value: string): Date | null {
   const raw = String(value || "").trim();
@@ -229,6 +261,17 @@ export default function CompanyLevelDataPage() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [status, setStatus] = useState("");
   const [statusType, setStatusType] = useState<"success" | "error" | "saving">("success");
+  const [viewMode, setViewMode] = useState<CompanyViewMode>(readStoredCompanyView);
+  const now = new Date();
+  const [pdMonth, setPdMonth] = useState(now.getMonth());
+  const [pdYear, setPdYear] = useState(now.getFullYear());
+  const [draftMonth, setDraftMonth] = useState(now.getMonth());
+  const [draftYear, setDraftYear] = useState(now.getFullYear());
+  const [pdSearch, setPdSearch] = useState("");
+  const [pdRows, setPdRows] = useState<PerformanceDatasheetRow[]>([]);
+  const [pdSavedPeriods, setPdSavedPeriods] = useState<SavedDatasheetPeriod[]>([]);
+  const [pdLoading, setPdLoading] = useState(false);
+  const [syncingFromPd, setSyncingFromPd] = useState(false);
 
   const orgTitle = user?.organizationName || "Foundary";
   const orgAddress = user?.organizationAddress || "";
@@ -274,6 +317,74 @@ export default function CompanyLevelDataPage() {
   useEffect(() => {
     void loadYear(filterYear);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps -- initial load only
+
+  const loadDatasheet = useCallback(async (month: number, year: number) => {
+    setPdLoading(true);
+    try {
+      const data = await getPerformanceDatasheet(month, year);
+      const loadedMonth = Number(data.periodMonth);
+      const loadedYear = Number(data.periodYear);
+      setPdMonth(Number.isFinite(loadedMonth) ? loadedMonth : month);
+      setPdYear(Number.isFinite(loadedYear) ? loadedYear : year);
+      setDraftMonth(Number.isFinite(loadedMonth) ? loadedMonth : month);
+      setDraftYear(Number.isFinite(loadedYear) ? loadedYear : year);
+      setPdRows(data.rows);
+      setPdSavedPeriods(data.savedPeriods);
+      return data;
+    } catch (err) {
+      setStatus(err instanceof Error ? err.message : "Failed to load performance datasheet");
+      setStatusType("error");
+      return null;
+    } finally {
+      setPdLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadDatasheet(new Date().getMonth(), new Date().getFullYear());
+  }, [loadDatasheet]);
+
+  const setView = (mode: CompanyViewMode) => {
+    setViewMode(mode);
+    try {
+      localStorage.setItem(COMPANY_VIEW_STORAGE_KEY, mode);
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const fillCompanyFromDatasheets = useCallback(
+    async (baseRows: CompanyLevelRow[]) => {
+      const slots = enumerateCompanyMonthColumns(
+        header.fromMonth,
+        header.fromYear,
+        header.toMonth,
+        header.toYear
+      );
+      let next = baseRows;
+      let filled = 0;
+      for (const slot of slots) {
+        let source = pdRows;
+        const liveMatch =
+          Number(pdMonth) === slot.monthIdx && Number(pdYear) === slot.year && pdRows.length > 0;
+        if (!liveMatch) {
+          const data = await getPerformanceDatasheet(slot.monthIdx, slot.year);
+          source = data.found ? data.rows : [];
+        }
+        if (!source.length) continue;
+        const before = JSON.stringify(next);
+        next = applyDatasheetFooterToCompanyRows(
+          next,
+          slot.colIdx,
+          computeDatasheetFooter(source),
+          slots.length
+        );
+        if (JSON.stringify(next) !== before) filled += 1;
+      }
+      return { rows: next, filled };
+    },
+    [header.fromMonth, header.fromYear, header.toMonth, header.toYear, pdMonth, pdYear, pdRows]
+  );
 
   const handleYearChange = (y: string) => {
     const year = Number(y) || new Date().getFullYear();
@@ -324,6 +435,10 @@ export default function CompanyLevelDataPage() {
   };
 
   const addRow = () => {
+    if (viewMode === "performance-datasheet") {
+      setPdRows((prev) => [...prev, createEmptyDatasheetRow()]);
+      return;
+    }
     setRows((prev) => [
       ...prev,
       blankCompanyLevelRow(prev.length + 1, header.months.length || 6),
@@ -336,20 +451,88 @@ export default function CompanyLevelDataPage() {
     );
   };
 
+  const updateDatasheetRow = (
+    index: number,
+    key: keyof PerformanceDatasheetRow,
+    value: string
+  ) => {
+    if (isComputedDatasheetKey(key)) return;
+    setPdRows((prev) => {
+      const next = [...prev];
+      const current = next[index];
+      if (!current) return prev;
+      next[index] = applyDatasheetFormulas({ ...current, [key]: value });
+      return next;
+    });
+  };
+
+  const removeDatasheetRow = (index: number) => {
+    setPdRows((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const handleFetchFromDatasheet = async () => {
+    setSyncingFromPd(true);
+    setStatus("Fetching Performance Datasheet totals into Company Level Data…");
+    setStatusType("saving");
+    try {
+      const { rows: filledRows, filled } = await fillCompanyFromDatasheets(rows);
+      setRows(filledRows);
+      setStatus(
+        filled > 0
+          ? `Filled ${filled} month(s) from Performance Datasheet (Delivery / Production / In-Process Rej / Final Stage Rej). Save report to store.`
+          : "No Performance Datasheet data found for the selected review months."
+      );
+      setStatusType(filled > 0 ? "success" : "error");
+    } catch (err) {
+      setStatus(err instanceof Error ? err.message : "Could not fetch from Performance Datasheet");
+      setStatusType("error");
+    } finally {
+      setSyncingFromPd(false);
+    }
+  };
+
   const handleSave = async () => {
     setSaving(true);
     setStatus("Saving…");
     setStatusType("saving");
     try {
-      const payloadHeader = {
-        ...header,
-        dataYear: filterYear,
-        docRef: header.docRef.trim(),
-      };
-      const result = await saveCompanyLevelData(payloadHeader, rows);
-      setSavedYears(result.savedYears);
-      setFound(true);
-      setStatus("Company Level Data saved.");
+      if (viewMode === "performance-datasheet") {
+        await savePerformanceDatasheet({
+          periodMonth: String(pdMonth),
+          periodYear: String(pdYear),
+          periodDate: "",
+          rows: pdRows,
+        });
+        const refreshed = await getPerformanceDatasheet(pdMonth, pdYear);
+        setPdSavedPeriods(refreshed.savedPeriods);
+        setPdRows(refreshed.rows);
+        const { rows: filledRows } = await fillCompanyFromDatasheets(rows);
+        setRows(filledRows);
+        await saveCompanyLevelData(
+          { ...header, dataYear: filterYear, docRef: header.docRef.trim() },
+          filledRows
+        );
+        setFound(true);
+        setStatus("Performance Datasheet saved. Company Level KPIs updated from the totals.");
+      } else {
+        const { rows: filledRows } = await fillCompanyFromDatasheets(rows);
+        setRows(filledRows);
+        const result = await saveCompanyLevelData(
+          { ...header, dataYear: filterYear, docRef: header.docRef.trim() },
+          filledRows
+        );
+        setSavedYears(result.savedYears);
+        setFound(true);
+        if (pdRows.length > 0) {
+          await savePerformanceDatasheet({
+            periodMonth: String(pdMonth),
+            periodYear: String(pdYear),
+            periodDate: "",
+            rows: pdRows,
+          });
+        }
+        setStatus("Company Level Data saved.");
+      }
       setStatusType("success");
       setTimeout(() => setStatus(""), 3000);
     } catch (err) {
@@ -380,6 +563,24 @@ export default function CompanyLevelDataPage() {
 
   const handleExport = async () => {
     try {
+      if (viewMode === "performance-datasheet") {
+        const periodLabel = formatDatasheetPeriodLabel(pdMonth, pdYear);
+        await exportFormalExcel({
+          fileName: `Performance_Datasheet_${periodLabel}`,
+          sheetName: "Performance Datasheet",
+          companyName: orgTitle,
+          companySubline: orgAddress,
+          title: `PERFORMANCE DATASHEET · ${periodLabel}`,
+          formRef: header.docRef.trim() || "",
+          meta: [{ label: "Period", value: periodLabel }],
+          columns: [
+            { header: "Sr", width: 6 },
+            ...PERF_DATASHEET_COLUMNS.map((col) => ({ header: col.label, width: 16 })),
+          ],
+          rows: pdRows.map((r, i) => [i + 1, ...PERF_DATASHEET_COLUMNS.map((col) => r[col.key] || "")]),
+        });
+        return;
+      }
       await exportFormalExcel({
         fileName: `Company_Level_Data_${filterYear}`,
         sheetName: "Company Level Data",
@@ -450,9 +651,13 @@ export default function CompanyLevelDataPage() {
       <div className={PORTAL_PAGE_CLASS}>
         <PortalPageHeader
           icon={ClipboardList}
-          title="Company Level Data"
+          title={viewMode === "performance-datasheet" ? "Performance Datasheet" : "Company Level Data"}
           subtitle="Management Representative"
-          countLabel={`${rows.length} KPI${rows.length === 1 ? "" : "s"}`}
+          countLabel={
+            viewMode === "performance-datasheet"
+              ? `${pdRows.length} part${pdRows.length === 1 ? "" : "s"}`
+              : `${rows.length} KPI${rows.length === 1 ? "" : "s"}`
+          }
           actions={
             <div className="flex flex-wrap items-center gap-2">
               <button type="button" onClick={() => navigate("/")} className={PORTAL_BTN_BACK}>
@@ -490,6 +695,84 @@ export default function CompanyLevelDataPage() {
           />
         ) : null}
 
+        <div className="inline-flex p-1 mb-4 rounded-xl bg-slate-100 border border-slate-200">
+          <button
+            type="button"
+            aria-pressed={viewMode === "company-level"}
+            onClick={() => setView("company-level")}
+            className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${
+              viewMode === "company-level"
+                ? "bg-[#1b365d] text-white shadow-sm"
+                : "text-slate-500 hover:text-slate-700 hover:bg-white/70"
+            }`}
+          >
+            Company Level Data
+          </button>
+          <button
+            type="button"
+            aria-pressed={viewMode === "performance-datasheet"}
+            onClick={() => setView("performance-datasheet")}
+            className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${
+              viewMode === "performance-datasheet"
+                ? "bg-[#1b365d] text-white shadow-sm"
+                : "text-slate-500 hover:text-slate-700 hover:bg-white/70"
+            }`}
+          >
+            Performance Datasheet
+          </button>
+        </div>
+
+        {viewMode === "performance-datasheet" ? (
+          pdLoading ? (
+            <PortalLoadingPanel message="Loading performance datasheet…" />
+          ) : (
+            <PerformanceDatasheetPanel
+              orgTitle={orgTitle}
+              orgAddress={orgAddress}
+              rows={pdRows}
+              periodMonth={String(pdMonth)}
+              periodYear={String(pdYear)}
+              savedPeriods={pdSavedPeriods}
+              searchQuery={pdSearch}
+              monthIndex={draftMonth}
+              year={draftYear}
+              onMonthChange={setDraftMonth}
+              onYearChange={setDraftYear}
+              onSearchQueryChange={setPdSearch}
+              onLoadPeriod={() => {
+                void loadDatasheet(draftMonth, draftYear).then((data) => {
+                  if (!data) return;
+                  const label = formatDatasheetPeriodLabel(draftMonth, draftYear);
+                  setStatus(
+                    data.rows.length
+                      ? `Loaded ${data.rows.length} row(s) for ${label}.`
+                      : `No saved data for ${label}. Add rows and save.`
+                  );
+                  setStatusType(data.rows.length ? "success" : "error");
+                });
+              }}
+              onClear={() => {
+                const today = new Date();
+                setPdSearch("");
+                setDraftMonth(today.getMonth());
+                setDraftYear(today.getFullYear());
+                void loadDatasheet(today.getMonth(), today.getFullYear());
+              }}
+              onOpenSaved={(period) => {
+                const month = Number(period.periodMonth);
+                const year = Number(period.periodYear);
+                setDraftMonth(month);
+                setDraftYear(year);
+                void loadDatasheet(month, year);
+              }}
+              onRowChange={updateDatasheetRow}
+              onRemove={removeDatasheetRow}
+            />
+          )
+        ) : null}
+
+        {viewMode === "company-level" ? (
+        <>
         <div className={PORTAL_FILTER_BAR}>
           <div className="flex flex-col min-w-[140px]">
             <label className={fieldLabel}>Year</label>
@@ -521,6 +804,20 @@ export default function CompanyLevelDataPage() {
           <p className="text-[11px] font-semibold text-slate-500 self-end pb-2">
             Showing <span className="text-[#1b365d] font-extrabold">{filterYear}</span>
           </p>
+          <button
+            type="button"
+            disabled={syncingFromPd || loading}
+            onClick={() => void handleFetchFromDatasheet()}
+            title="Fill Delivery, Production, In-Process Rejection, and Final Stage Rejection from Performance Datasheet totals"
+            className="self-end ml-auto inline-flex items-center gap-1.5 text-xs font-bold rounded-xl px-3.5 py-2 border border-emerald-600/30 bg-emerald-50 text-emerald-800 hover:bg-emerald-600 hover:text-white disabled:opacity-60"
+          >
+            {syncingFromPd ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <RefreshCw className="w-3.5 h-3.5" />
+            )}
+            {syncingFromPd ? "Fetching…" : "Fetch from Performance Datasheet"}
+          </button>
           <button
             type="button"
             onClick={() => {
@@ -561,55 +858,41 @@ export default function CompanyLevelDataPage() {
           <div>
             <label className={fieldLabel}>From Period</label>
             <div className="grid grid-cols-2 gap-2">
-              <select
-                value={header.fromMonth}
-                onChange={(e) => handlePeriodChange("fromMonth", e.target.value)}
-                className={inputBase}
-              >
-                {MONTHS_LIST.map((m, idx) => (
-                  <option key={`fm-${idx}`} value={idx}>
-                    {m}
-                  </option>
-                ))}
-              </select>
-              <select
-                value={header.fromYear}
-                onChange={(e) => handlePeriodChange("fromYear", e.target.value)}
-                className={inputBase}
-              >
-                {YEARS_LIST.map((y) => (
-                  <option key={`fy-${y}`} value={y}>
-                    {y}
-                  </option>
-                ))}
-              </select>
+              <PortalSelect
+                value={String(header.fromMonth)}
+                onChange={(v) => handlePeriodChange("fromMonth", v)}
+                options={MONTHS_LIST.map((m, idx) => ({ value: String(idx), label: m }))}
+                icon={Calendar}
+                menuTitle="From month"
+              />
+              <PortalSelect
+                value={String(header.fromYear)}
+                onChange={(v) => handlePeriodChange("fromYear", v)}
+                options={YEARS_LIST}
+                icon={CalendarDays}
+                menuTitle="From year"
+                searchable
+              />
             </div>
           </div>
           <div>
             <label className={fieldLabel}>To Period</label>
             <div className="grid grid-cols-2 gap-2">
-              <select
-                value={header.toMonth}
-                onChange={(e) => handlePeriodChange("toMonth", e.target.value)}
-                className={inputBase}
-              >
-                {MONTHS_LIST.map((m, idx) => (
-                  <option key={`tm-${idx}`} value={idx}>
-                    {m}
-                  </option>
-                ))}
-              </select>
-              <select
-                value={header.toYear}
-                onChange={(e) => handlePeriodChange("toYear", e.target.value)}
-                className={inputBase}
-              >
-                {YEARS_LIST.map((y) => (
-                  <option key={`ty-${y}`} value={y}>
-                    {y}
-                  </option>
-                ))}
-              </select>
+              <PortalSelect
+                value={String(header.toMonth)}
+                onChange={(v) => handlePeriodChange("toMonth", v)}
+                options={MONTHS_LIST.map((m, idx) => ({ value: String(idx), label: m }))}
+                icon={Calendar}
+                menuTitle="To month"
+              />
+              <PortalSelect
+                value={String(header.toYear)}
+                onChange={(v) => handlePeriodChange("toYear", v)}
+                options={YEARS_LIST}
+                icon={CalendarDays}
+                menuTitle="To year"
+                searchable
+              />
             </div>
           </div>
         </div>
@@ -799,6 +1082,8 @@ export default function CompanyLevelDataPage() {
         )}
 
         {!loading ? <CompanyLevelChartsSection rows={rows} months={header.months} /> : null}
+        </>
+        ) : null}
       </div>
 
       {deleteOpen ? (

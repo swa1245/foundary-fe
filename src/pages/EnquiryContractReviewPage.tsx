@@ -18,6 +18,7 @@ import {
   type EnquirySavedKey,
   type EnquirySection,
 } from "../api/enquiryContract";
+import { getNewEnquiryRegister, type NewEnquiryRow } from "../api/newEnquiryRegister";
 
 const NAV_COLS = 3; // results, clarification, remarks
 
@@ -67,6 +68,23 @@ const inputBase =
 const metaInput =
   "w-full px-3 py-2.5 rounded-xl border border-slate-200 focus:border-[#1b365d] focus:ring-2 focus:ring-[#1b365d]/10 outline-none font-semibold text-slate-800 text-sm bg-slate-50/50";
 
+function partLabel(name: string, no: string) {
+  return [name.trim(), no.trim()].filter(Boolean).join(" / ");
+}
+
+function uniqueLabels(values: string[]) {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  values.forEach((raw) => {
+    const value = raw.trim();
+    const key = value.toLowerCase();
+    if (!value || seen.has(key)) return;
+    seen.add(key);
+    out.push(value);
+  });
+  return out;
+}
+
 function tabClass(active: boolean) {
   return `px-4 py-2.5 rounded-xl text-xs font-extrabold uppercase tracking-wider border transition-all ${
     active
@@ -90,6 +108,7 @@ export default function EnquiryContractReviewPage() {
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState("");
   const [statusType, setStatusType] = useState<"success" | "error" | "saving">("success");
+  const [enquiryRows, setEnquiryRows] = useState<NewEnquiryRow[]>([]);
 
   const savedOptions = useMemo(
     () =>
@@ -160,7 +179,31 @@ export default function EnquiryContractReviewPage() {
   useEffect(() => {
     if (!user) return;
     void loadReview("", "");
+    void getNewEnquiryRegister()
+      .then((data) => setEnquiryRows(data.rows))
+      .catch(() => setEnquiryRows([]));
   }, [user, loadReview]);
+
+  const customerOptions = useMemo(
+    () => uniqueLabels(enquiryRows.map((row) => row.customerName)),
+    [enquiryRows]
+  );
+
+  const productsFor = useCallback(
+    (customer: string) => {
+      const key = customer.trim().toLowerCase();
+      const labels = enquiryRows
+        .filter((row) => !key || row.customerName.trim().toLowerCase() === key)
+        .map((row) => partLabel(row.partName, row.partNo));
+      return uniqueLabels(labels);
+    },
+    [enquiryRows]
+  );
+
+  const selectOptions = (values: string[], current: string) => {
+    const list = uniqueLabels([...values, current]);
+    return list.map((value) => ({ value, label: value }));
+  };
 
   const handleSelectSaved = (key: string) => {
     const found = saved.find((s) => s.key === key);
@@ -174,7 +217,7 @@ export default function EnquiryContractReviewPage() {
     const c = customerDraft.trim();
     const p = productDraft.trim();
     if (!c || !p) {
-      setStatus("Enter Customer Name and Product Name & Specification.");
+      setStatus("Select a customer and a part from New Enquiry Register.");
       setStatusType("error");
       return;
     }
@@ -368,27 +411,32 @@ export default function EnquiryContractReviewPage() {
             <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
               Customer Name
             </span>
-            <input
-              type="text"
+            <PortalSelect
               value={customerDraft}
-              onChange={(e) => setCustomerDraft(e.target.value)}
-              className={metaInput}
-              placeholder="Customer"
+              onChange={(value) => {
+                setCustomerDraft(value);
+                if (!productsFor(value).some((item) => item.toLowerCase() === productDraft.trim().toLowerCase())) {
+                  setProductDraft("");
+                }
+              }}
+              options={selectOptions(customerOptions, customerDraft)}
+              placeholder="Select customer"
+              searchable
+              emptyMessage="No customers on New Enquiry Register yet."
             />
           </div>
           <div className="flex flex-col gap-1.5">
             <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
               Product Name & Specification
             </span>
-            <input
-              type="text"
+            <PortalSelect
               value={productDraft}
-              onChange={(e) => setProductDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") handleLoad();
-              }}
-              className={metaInput}
-              placeholder="Product"
+              onChange={setProductDraft}
+              options={selectOptions(productsFor(customerDraft), productDraft)}
+              placeholder={customerDraft ? "Part name / number" : "Select customer first"}
+              disabled={!customerDraft}
+              searchable
+              emptyMessage="No parts for this customer on New Enquiry Register."
             />
           </div>
           <button
@@ -424,11 +472,18 @@ export default function EnquiryContractReviewPage() {
               <span className="text-[11px] font-extrabold text-slate-400 uppercase tracking-wider">
                 Customer Name
               </span>
-              <input
-                type="text"
+              <PortalSelect
                 value={header.customerName}
-                onChange={(e) => handleHeaderChange("customerName", e.target.value)}
-                className={metaInput}
+                onChange={(value) => {
+                  handleHeaderChange("customerName", value);
+                  if (!productsFor(value).some((item) => item.toLowerCase() === header.productName.trim().toLowerCase())) {
+                    handleHeaderChange("productName", "");
+                  }
+                }}
+                options={selectOptions(customerOptions, header.customerName)}
+                placeholder="Select customer"
+                searchable
+                emptyMessage="No customers on New Enquiry Register yet."
               />
             </div>
             <div className="flex flex-col gap-1.5">
@@ -487,11 +542,14 @@ export default function EnquiryContractReviewPage() {
               <span className="text-[11px] font-extrabold text-slate-400 uppercase tracking-wider">
                 Product Name & Specification
               </span>
-              <input
-                type="text"
+              <PortalSelect
                 value={header.productName}
-                onChange={(e) => handleHeaderChange("productName", e.target.value)}
-                className={metaInput}
+                onChange={(value) => handleHeaderChange("productName", value)}
+                options={selectOptions(productsFor(header.customerName), header.productName)}
+                placeholder={header.customerName ? "Part name / number" : "Select customer first"}
+                disabled={!header.customerName}
+                searchable
+                emptyMessage="No parts for this customer on New Enquiry Register."
               />
             </div>
           </div>

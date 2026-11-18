@@ -10,7 +10,12 @@ export type QualityUploadRegisterKey =
   | "microstructure"
   | "tensile_external"
   | "test_certificate"
-  | "statistical_process_control";
+  | "statistical_process_control"
+  | "audit_nonconformance"
+  | "audit_observation"
+  | "supplier_trader_assessment"
+  | "subcontractor_assessment"
+  | "purchase_order";
 
 export type QualityUploadRow = {
   id?: number;
@@ -49,7 +54,44 @@ export const QUALITY_UPLOAD_REGISTERS: Record<
     subtitle: "Upload SPC soft copies / charts",
     relativeFolder: "quality/statistical-process-control",
   },
+  audit_nonconformance: {
+    title: "Audit Non-conformance Report",
+    subtitle: "Upload audit non-conformance reports",
+    relativeFolder: "iqa/audit-nonconformance",
+  },
+  audit_observation: {
+    title: "Audit Observation Sheet",
+    subtitle: "Upload audit observation sheets",
+    relativeFolder: "iqa/audit-observation",
+  },
+  supplier_trader_assessment: {
+    title: "Supplier(Trader) Assessment Report",
+    subtitle: "Upload supplier (trader) assessment reports",
+    relativeFolder: "purchase/supplier-trader-assessment",
+  },
+  subcontractor_assessment: {
+    title: "Sub-Contractor Assessment Report",
+    subtitle: "Upload sub-contractor assessment reports",
+    relativeFolder: "purchase/subcontractor-assessment",
+  },
+  purchase_order: {
+    title: "Purchase Order",
+    subtitle: "Upload purchase orders",
+    relativeFolder: "purchase/purchase-order",
+  },
 };
+
+const PURCHASE_UPLOAD_KEYS = new Set<QualityUploadRegisterKey>([
+  "supplier_trader_assessment",
+  "subcontractor_assessment",
+  "purchase_order",
+]);
+
+function registerApiBase(key: QualityUploadRegisterKey): string {
+  return PURCHASE_UPLOAD_KEYS.has(key)
+    ? "/api/purchase/upload-registers"
+    : "/api/quality/upload-registers";
+}
 
 export function blankQualityUploadRow(srNo = 1): QualityUploadRow {
   return { srNo, fileName: "", fileUrl: "" };
@@ -59,7 +101,7 @@ export async function getQualityUploadRegister(
   key: QualityUploadRegisterKey
 ): Promise<QualityUploadRow[]> {
   const res = await apiFetch(
-    `/api/quality/upload-registers?key=${encodeURIComponent(key)}`
+    `${registerApiBase(key)}?key=${encodeURIComponent(key)}`
   );
   const data = await parseJson<{ rows?: Array<QualityUploadRow & { title?: string }> }>(res);
   return Array.isArray(data.rows)
@@ -77,7 +119,7 @@ export async function saveQualityUploadRegister(
   key: QualityUploadRegisterKey,
   rows: QualityUploadRow[]
 ): Promise<QualityUploadRow[]> {
-  const res = await apiFetch("/api/quality/upload-registers/save", {
+  const res = await apiFetch(`${registerApiBase(key)}/save?key=${encodeURIComponent(key)}`, {
     method: "POST",
     body: JSON.stringify({ key, rows }),
   });

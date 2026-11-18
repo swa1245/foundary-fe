@@ -2,9 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
+  Calendar,
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
   Clock,
   FileSpreadsheet,
   Loader2,
@@ -48,10 +47,24 @@ const th = PORTAL_TH;
 const td = PORTAL_TD;
 const inputBase = `${PORTAL_INPUT} text-center`;
 const STATUS_OPTIONS = ["Pending", "Dispatched", "Delivered"];
-const MONTHS = [
-  "JANUARY","FEBRUARY","MARCH","APRIL","MAY","JUNE",
-  "JULY","AUGUST","SEPTEMBER","OCTOBER","NOVEMBER","DECEMBER",
+const MONTH_OPTIONS = [
+  { value: "0", label: "January" },
+  { value: "1", label: "February" },
+  { value: "2", label: "March" },
+  { value: "3", label: "April" },
+  { value: "4", label: "May" },
+  { value: "5", label: "June" },
+  { value: "6", label: "July" },
+  { value: "7", label: "August" },
+  { value: "8", label: "September" },
+  { value: "9", label: "October" },
+  { value: "10", label: "November" },
+  { value: "11", label: "December" },
 ];
+const YEAR_OPTIONS = Array.from({ length: 8 }, (_, i) => {
+  const y = String(2024 + i);
+  return { value: y, label: y };
+});
 
 type StatCard = {
   color: string;
@@ -124,7 +137,34 @@ export default function StoreDispatchPage() {
     });
   };
 
-  const addRow = () => setAllRows((prev) => [...prev, blankDispatchRow(prev.length + 1)]);
+  const addRow = () => {
+    // New row must match active filters or it disappears after Add (month/year Search).
+    setSearchQuery("");
+    if (statusTab === "Dispatched") setStatusTab("All");
+    setAllRows((prev) => {
+      const row = blankDispatchRow(prev.length + 1);
+      if (filterDate) {
+        row.dispatchDate = toIsoDate(filterDate);
+      } else {
+        const today = new Date();
+        const inSelectedMonth =
+          today.getFullYear() === filterYear && today.getMonth() === filterMonth;
+        if (inSelectedMonth) {
+          row.dispatchDate = toIsoDate(today);
+        } else {
+          row.dispatchDate = `${filterYear}-${String(filterMonth + 1).padStart(2, "0")}-01`;
+        }
+      }
+      if (filterPart) {
+        const p = parsePartOption(filterPart);
+        row.partName = p.partName || "";
+        row.partNumber = p.partNumber || "";
+        row.code = p.code || "";
+        row.cardNo = p.cardNo || "";
+      }
+      return [...prev, row];
+    });
+  };
   const removeRow = (index: number) => {
     setAllRows((prev) => {
       const next = prev.filter((_, i) => i !== index).map((r, i) => ({ ...r, srNo: i + 1 }));
@@ -379,40 +419,30 @@ export default function StoreDispatchPage() {
             />
           </div>
 
-          <div className="flex flex-col gap-1">
+          <div className="flex flex-col gap-1 min-w-[7.5rem]">
             <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Year</span>
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => setFilterYear((y) => y - 1)}
-                className="w-7 h-9 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-500"
-              >
-                <ChevronLeft className="w-3.5 h-3.5" />
-              </button>
-              <span className="h-9 min-w-[60px] flex items-center justify-center px-2 text-xs font-bold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl">
-                {filterYear}
-              </span>
-              <button
-                type="button"
-                onClick={() => setFilterYear((y) => y + 1)}
-                className="w-7 h-9 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-500"
-              >
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
+            <PortalSelect
+              value={String(filterYear)}
+              onChange={(v) => setFilterYear(Number(v))}
+              options={YEAR_OPTIONS}
+              placeholder="Year"
+              menuTitle="Select year"
+              icon={Calendar}
+              className="w-[7.5rem]"
+            />
           </div>
 
-          <div className="flex flex-col gap-1">
+          <div className="flex flex-col gap-1 min-w-[11rem]">
             <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Month</span>
-            <select
-              value={filterMonth}
-              onChange={(e) => setFilterMonth(Number(e.target.value))}
-              className="h-9 px-3 text-xs font-bold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:border-[#1b365d]/40 cursor-pointer"
-            >
-              {MONTHS.map((m, i) => (
-                <option key={m} value={i}>{m}</option>
-              ))}
-            </select>
+            <PortalSelect
+              value={String(filterMonth)}
+              onChange={(v) => setFilterMonth(Number(v))}
+              options={MONTH_OPTIONS}
+              placeholder="Month"
+              menuTitle="Select month"
+              icon={Calendar}
+              className="w-[11rem]"
+            />
           </div>
 
           <div className="flex flex-col gap-1">

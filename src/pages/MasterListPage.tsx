@@ -119,7 +119,15 @@ export default function MasterListPage() {
     setStatus("");
     try {
       const data = await getMasterList(def.key);
-      setHeader({ ...blankMasterListHeader(), ...data.header });
+      const fresh = !data.found;
+      setHeader({
+        ...blankMasterListHeader(),
+        ...data.header,
+        refNo: data.header.refNo || (fresh ? def.defaultRefNo : ""),
+        revNo: data.header.revNo || (fresh ? def.defaultRevNo || "" : ""),
+        issueDate: data.header.issueDate || (fresh ? def.defaultIssueDate || "" : ""),
+        revDate: data.header.revDate || (fresh ? def.defaultRevDate || "" : ""),
+      });
       setRows(
         data.rows.length
           ? data.rows.map((r, i) => ({ ...blankMasterListRow(def, i + 1), ...r, srNo: i + 1 }))

@@ -7,6 +7,8 @@ export type QualityRecord = {
   retentionPeriod: string;
   /** When set, Open format navigates to this in-app route instead of the stub modal. */
   path?: string;
+  /** Feature-access key when the card has no page yet. Superadmin can still turn it on or off. */
+  featureKey?: string;
 };
 
 export type QualitySection = {
@@ -82,6 +84,7 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "IF REQUIRED",
+        featureKey: "/marketing/apqp-team",
       },
       {
         srNo: 7,
@@ -99,6 +102,7 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "IF REQUIRED",
+        featureKey: "/marketing/tooling-gauges-requirement",
       },
       {
         srNo: 9,
@@ -107,6 +111,7 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "IF REQUIRED",
+        featureKey: "/marketing/process-product-quality-check",
       },
       {
         srNo: 10,
@@ -124,6 +129,25 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "IF REQUIRED",
+        featureKey: "/marketing/process-design-productivity",
+      },
+      {
+        srNo: 12,
+        description: "Process Change Note",
+        refNo: "",
+        revisionNo: "00",
+        revDate: "01.06.2024",
+        retentionPeriod: "IF REQUIRED",
+        path: "/marketing/process-change-note",
+      },
+      {
+        srNo: 13,
+        description: "Engineering Change Note",
+        refNo: "",
+        revisionNo: "00",
+        revDate: "01.06.2024",
+        retentionPeriod: "IF REQUIRED",
+        path: "/marketing/engineering-change-note",
       },
     ],
   },
@@ -202,6 +226,7 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
         revisionNo: "00",
         revDate: "01.06.2024",
         retentionPeriod: "—",
+        featureKey: "/mr/document-change-note",
       },
       {
         srNo: 9,
@@ -225,6 +250,7 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
         revisionNo: "00",
         revDate: "01.12.2017",
         retentionPeriod: "1 YEAR",
+        path: "/iqa/annual-audit-plan",
       },
       {
         srNo: 2,
@@ -233,6 +259,7 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
         revisionNo: "00",
         revDate: "01.12.2017",
         retentionPeriod: "6 MONTHS",
+        path: "/iqa/audit-schedule",
       },
       {
         srNo: 3,
@@ -241,6 +268,7 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
         revisionNo: "00",
         revDate: "01.12.2017",
         retentionPeriod: "3 YEAR",
+        path: "/iqa/audit-nonconformance",
       },
       {
         srNo: 4,
@@ -249,6 +277,7 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
         revisionNo: "00",
         revDate: "01.12.2017",
         retentionPeriod: "3 YEAR",
+        path: "/iqa/audit-observation",
       },
     ],
   },
@@ -276,7 +305,7 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
       },
       {
         srNo: 3,
-        description: "Training Record",
+        description: "On Job Training Record",
         refNo: "MF/TRG/F-03",
         revisionNo: "00",
         revDate: "01.06.2024",
@@ -300,6 +329,15 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
         revDate: "01.06.2024",
         retentionPeriod: "AS REQUIRED",
         path: "/hr/team",
+      },
+      {
+        srNo: 6,
+        description: "Employee Training Record",
+        refNo: "MF/TRG/F-05",
+        revisionNo: "00",
+        revDate: "01.06.2024",
+        retentionPeriod: "1 YEAR",
+        path: "/hr/employee-training-record",
       },
     ],
   },
@@ -835,6 +873,15 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
       },
       {
         srNo: 15,
+        description: "List of Machines",
+        refNo: "L/Mnt/01",
+        revisionNo: "00",
+        revDate: "01.07.2026",
+        retentionPeriod: "IF REQUIRED",
+        path: "/master-list/machines",
+      },
+      {
+        srNo: 16,
         description: "Document Issue Control Records",
         refNo: "MF/MR/F-01",
         revisionNo: "00",
@@ -903,6 +950,7 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
         revisionNo: "00",
         revDate: "01.12.2017",
         retentionPeriod: "1 Year",
+        path: "/purchase/purchase-order",
       },
       {
         srNo: 2,
@@ -911,6 +959,7 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
         revisionNo: "00",
         revDate: "01.12.2017",
         retentionPeriod: "Till vendor is on approved list",
+        path: "/purchase/subcontractor-assessment",
       },
       {
         srNo: 3,
@@ -919,6 +968,7 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
         revisionNo: "00",
         revDate: "01.12.2017",
         retentionPeriod: "Till vendor is on approved list",
+        path: "/purchase/supplier-trader-assessment",
       },
       {
         srNo: 4,
@@ -936,6 +986,7 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
         revisionNo: "00",
         revDate: "01.12.2017",
         retentionPeriod: "3 Year",
+        path: "/purchase/approved-suppliers",
       },
       {
         srNo: 6,
@@ -944,6 +995,7 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
         revisionNo: "0",
         revDate: "01.12.2017",
         retentionPeriod: "3 Year",
+        path: "/purchase/approved-subcontractors",
       },
       {
         srNo: 7,
@@ -1038,35 +1090,14 @@ export const QUALITY_CATEGORIES: QualityCategory[] = [
         retentionPeriod: "—",
         path: "/maintenance/machine-history",
       },
-    ],
-  },
-  {
-    id: "registers",
-    name: "Registers",
-    records: [
       {
-        srNo: 62,
-        description: "Material Stock Register",
-        refNo: "MF/STR/R-01",
-        revisionNo: "00",
-        revDate: "01.06.2024",
-        retentionPeriod: "DAILY",
-      },
-      {
-        srNo: 63,
-        description: "Inward - Outward Register",
-        refNo: "MF/STR/R-02",
-        revisionNo: "00",
-        revDate: "01.06.2024",
-        retentionPeriod: "DAILY",
-      },
-      {
-        srNo: 64,
-        description: "Vendor Stock Registers",
-        refNo: "MF/STR/R-03",
-        revisionNo: "00",
-        revDate: "01.06.2024",
-        retentionPeriod: "MONTHLY",
+        srNo: 4,
+        description: "Work Instruction for Preventive Maintenance",
+        refNo: "",
+        revisionNo: "",
+        revDate: "",
+        retentionPeriod: "1 Year",
+        path: "/maintenance/preventive-work-instruction",
       },
     ],
   },

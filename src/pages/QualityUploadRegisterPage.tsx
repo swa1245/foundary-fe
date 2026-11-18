@@ -49,9 +49,15 @@ function getFileIconLabel(fileName: string) {
 
 type Props = {
   registerKey: QualityUploadRegisterKey;
+  categoryId?: string;
+  subtitle?: string;
 };
 
-export default function QualityUploadRegisterPage({ registerKey }: Props) {
+export default function QualityUploadRegisterPage({
+  registerKey,
+  categoryId = "quality-control",
+  subtitle = PORTAL_CATEGORY_SUBTITLE,
+}: Props) {
   const { user, loading: authLoading, logout } = useAuth();
   const navigate = useNavigate();
   const meta = QUALITY_UPLOAD_REGISTERS[registerKey];
@@ -186,7 +192,7 @@ export default function QualityUploadRegisterPage({ registerKey }: Props) {
   return (
     <AppLayout
       user={user}
-      activeCategoryId="quality-control"
+      activeCategoryId={categoryId}
       onSelectCategory={(id) => {
         navigate("/");
         sessionStorage.setItem("foundary_active_category", id);
@@ -197,7 +203,7 @@ export default function QualityUploadRegisterPage({ registerKey }: Props) {
         <PortalPageHeader
           icon={FileText}
           title={meta.title}
-          subtitle={PORTAL_CATEGORY_SUBTITLE}
+          subtitle={subtitle}
           countLabel={`${uploadedCount} file${uploadedCount === 1 ? "" : "s"}`}
           actions={
             <div className="flex flex-wrap items-center gap-2">

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { ArrowLeft, Loader2, Plus, Save, Target, Trash2 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
@@ -6,7 +6,6 @@ import AppLayout from "../layout/AppLayout";
 import PortalPageHeader, { PORTAL_PAGE_CLASS } from "../components/PortalPageHeader";
 import AppDatePicker from "../components/AppDatePicker";
 import PortalSelect from "../components/PortalSelect";
-import PartMasterSelect, { formatPartLabel } from "../components/PartMasterSelect";
 import PortalStatusBanner, { PortalLoadingPanel } from "../components/PortalStatusBanner";
 import {
   defaultFollowupRows,
@@ -20,6 +19,7 @@ import {
   type Phase2Row,
   type ProductRealisationMetadata,
 } from "../api/productRealisation";
+import { getNewEnquiryRegister, type NewEnquiryRow } from "../api/newEnquiryRegister";
 
 type PhaseTab = "planning" | "sample";
 
@@ -74,6 +74,23 @@ const inputBase =
 const metaInput =
   "w-full px-3 py-2.5 rounded-xl border border-slate-200 focus:border-[#1b365d] focus:ring-2 focus:ring-[#1b365d]/10 outline-none font-semibold text-slate-800 text-sm bg-slate-50/50";
 
+function partLabel(name: string, no: string) {
+  return [name.trim(), no.trim()].filter(Boolean).join(" / ");
+}
+
+function uniqueLabels(values: string[]) {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  values.forEach((raw) => {
+    const value = raw.trim();
+    const key = value.toLowerCase();
+    if (!value || seen.has(key)) return;
+    seen.add(key);
+    out.push(value);
+  });
+  return out;
+}
+
 function tabClass(active: boolean) {
   return `px-4 py-2.5 rounded-xl text-xs font-extrabold uppercase tracking-wider border transition-all ${
     active
@@ -98,6 +115,10 @@ export default function ProductRealisationPage() {
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState("");
   const [statusType, setStatusType] = useState<"success" | "error" | "saving">("success");
+  const [customerDraft, setCustomerDraft] = useState("");
+  const customerRef = useRef("");
+  customerRef.current = customerDraft;
+  const [enquiryRows, setEnquiryRows] = useState<NewEnquiryRow[]>([]);
 
   const partOptions = useMemo(
     () =>
@@ -108,8 +129,8 @@ export default function ProductRealisationPage() {
     [savedParts]
   );
 
-  const applyDefaults = useCallback((partNameNo: string) => {
-    setMetadata(emptyMetadata(partNameNo));
+  const applyDefaults = useCallback((partNameNo: string, customerName = "") => {
+    setMetadata({ ...emptyMetadata(partNameNo), customerName });
     setPhase1Rows(defaultPhase1Rows());
     setPhase2Rows(defaultPhase2Rows());
     setFollowupRows(defaultFollowupRows());
@@ -134,19 +155,26 @@ export default function ProductRealisationPage() {
           data.phase2Rows.length > 0 ||
           data.followupRows.length > 0;
 
-        setMetadata({ ...emptyMetadata(part), ...data.metadata, partNameNo: part });
+        const customer = String(data.metadata.customerName || "").trim() || customerRef.current;
+        setCustomerDraft(customer);
+        setMetadata({
+          ...emptyMetadata(part),
+          ...data.metadata,
+          partNameNo: part,
+          customerName: customer,
+        });
         setPhase1Rows(data.phase1Rows.length ? data.phase1Rows : defaultPhase1Rows());
         setPhase2Rows(data.phase2Rows.length ? data.phase2Rows : defaultPhase2Rows());
         setFollowupRows(data.followupRows.length ? data.followupRows : defaultFollowupRows());
 
         if (!hasRows && !String(data.metadata.customerName || "").trim()) {
-          applyDefaults(part);
+          applyDefaults(part, customer);
         }
       } catch (err) {
         console.error(err);
         setStatus(err instanceof Error ? err.message : "Failed to load");
         setStatusType("error");
-        if (part) applyDefaults(part);
+        if (part) applyDefaults(part, customerRef.current);
       } finally {
         setLoading(false);
       }
@@ -157,7 +185,29 @@ export default function ProductRealisationPage() {
   useEffect(() => {
     if (!user) return;
     void loadPlan("");
+    void getNewEnquiryRegister()
+      .then((data) => setEnquiryRows(data.rows))
+      .catch(() => setEnquiryRows([]));
   }, [user, loadPlan]);
+
+  const customerOptions = useMemo(
+    () => uniqueLabels(enquiryRows.map((row) => row.customerName)),
+    [enquiryRows]
+  );
+
+  const productsFor = useCallback(
+    (customer: string) => {
+      const key = customer.trim().toLowerCase();
+      const labels = enquiryRows
+        .filter((row) => !key || row.customerName.trim().toLowerCase() === key)
+        .map((row) => partLabel(row.partName, row.partNo));
+      return uniqueLabels(labels);
+    },
+    [enquiryRows]
+  );
+
+  const selectOptions = (values: string[], current: string) =>
+    uniqueLabels([...values, current]).map((value) => ({ value, label: value }));
 
   const handleSelectSavedPart = (value: string) => {
     setSelectedPart(value);
@@ -169,7 +219,7 @@ export default function ProductRealisationPage() {
   const handleLoadPart = () => {
     const part = partDraft.trim();
     if (!part) {
-      setStatus("Enter Part Name & No. first.");
+      setStatus("Select a customer and a part from New Enquiry Register.");
       setStatusType("error");
       return;
     }
@@ -435,7 +485,7 @@ export default function ProductRealisationPage() {
           />
         ) : null}
 
-        <div className="bg-white border border-slate-200/90 rounded-2xl px-4 py-3 shadow-[0_1px_3px_rgba(15,23,42,0.05)] grid grid-cols-1 lg:grid-cols-[1fr_1fr_auto] gap-3 items-end">
+        <div className="bg-white border border-slate-200/90 rounded-2xl px-4 py-3 shadow-[0_1px_3px_rgba(15,23,42,0.05)] grid grid-cols-1 lg:grid-cols-[1fr_1fr_1fr_auto] gap-3 items-end">
           <div className="flex flex-col gap-1.5">
             <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
               Saved parts
@@ -449,19 +499,43 @@ export default function ProductRealisationPage() {
           </div>
           <div className="flex flex-col gap-1.5">
             <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+              Customer Name
+            </span>
+            <PortalSelect
+              value={customerDraft}
+              onChange={(value) => {
+                setCustomerDraft(value);
+                if (!productsFor(value).some((item) => item.toLowerCase() === partDraft.trim().toLowerCase())) {
+                  setPartDraft("");
+                }
+              }}
+              options={selectOptions(customerOptions, customerDraft)}
+              placeholder="Select customer"
+              searchable
+              emptyMessage="No customers on New Enquiry Register yet."
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
               Part Name & No.
             </span>
-            <PartMasterSelect
+            <PortalSelect
               value={partDraft}
-              onSelect={(p) => {
-                const label = formatPartLabel(p);
-                setPartDraft(label);
-                setSelectedPart(label);
-                setMetadata((prev) => ({ ...prev, partNameNo: label }));
-                void loadPlan(label);
+              onChange={(value) => {
+                setPartDraft(value);
+                setSelectedPart(value);
+                setMetadata((prev) => ({
+                  ...prev,
+                  partNameNo: value,
+                  customerName: customerDraft || prev.customerName,
+                }));
+                void loadPlan(value);
               }}
-              compact={false}
-              placeholder="Select part from Part Master"
+              options={selectOptions(productsFor(customerDraft), partDraft)}
+              placeholder={customerDraft ? "Part name / number" : "Select customer first"}
+              disabled={!customerDraft}
+              searchable
+              emptyMessage="No parts for this customer on New Enquiry Register."
             />
           </div>
           <button
@@ -527,23 +601,16 @@ export default function ProductRealisationPage() {
               <span className="text-[11px] font-extrabold text-slate-400 uppercase tracking-wider">
                 Customer Name
               </span>
-              <input
-                type="text"
-                data-pr-hd-row={1}
-                data-pr-hd-col={0}
+              <PortalSelect
                 value={metadata.customerName}
-                onChange={(e) => handleMetaChange("customerName", e.target.value)}
-                onKeyDown={(e) =>
-                  handleGridKeyDown(e, {
-                    prefix: "hd",
-                    rowIndex: 1,
-                    colIndex: 0,
-                    colCount: 2,
-                    rowCount: 2,
-                  })
-                }
-                className={metaInput}
-                placeholder="Customer name"
+                onChange={(value) => {
+                  handleMetaChange("customerName", value);
+                  setCustomerDraft(value);
+                }}
+                options={selectOptions(customerOptions, metadata.customerName)}
+                placeholder="Select customer"
+                searchable
+                emptyMessage="No customers on New Enquiry Register yet."
               />
             </div>
             <div className="flex flex-col gap-1.5">
@@ -566,11 +633,21 @@ export default function ProductRealisationPage() {
             <span className="text-[11px] font-extrabold text-slate-400 uppercase tracking-wider">
               Product Name & No.
             </span>
-            <input
-              type="text"
+            <PortalSelect
               value={selectedPart || metadata.partNameNo || ""}
-              readOnly
-              className={`${metaInput} bg-slate-100`}
+              onChange={(value) => {
+                setPartDraft(value);
+                setSelectedPart(value);
+                handleMetaChange("partNameNo", value);
+                void loadPlan(value);
+              }}
+              options={selectOptions(
+                productsFor(metadata.customerName || customerDraft),
+                selectedPart || metadata.partNameNo || ""
+              )}
+              placeholder="Part name / number"
+              searchable
+              emptyMessage="No parts for this customer on New Enquiry Register."
             />
           </div>
         </div>

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Info, X } from "lucide-react";
 
 type Props = {
@@ -6,6 +7,8 @@ type Props = {
   title?: string;
   /** Wording for what Ctrl+D fills into (default: rows below). */
   fillTargetHint?: string;
+  /** Extra tip blocks under the shared keyboard / fill help. */
+  extraTips?: ReactNode;
 };
 
 /** Shared keyboard + Excel multi-fill help (same UX as Heat Report). */
@@ -14,6 +17,7 @@ export default function SheetTipsHelp({
   onClose,
   title = "Sheet tips",
   fillTargetHint = "fills selected columns to rows below",
+  extraTips,
 }: Props) {
   if (!open) return null;
 
@@ -63,7 +67,11 @@ export default function SheetTipsHelp({
               <kbd className="px-1 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] font-bold">
                 →
               </kbd>{" "}
-              to move between cells (same as ERP).
+              to move between cells (same as ERP). On OK/NG dropdowns, arrows move cells; hold{" "}
+              <kbd className="px-1 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] font-bold">
+                Alt
+              </kbd>{" "}
+              + ↑/↓ to change the value.
             </p>
           </div>
           <div>
@@ -90,6 +98,7 @@ export default function SheetTipsHelp({
               </li>
             </ul>
           </div>
+          {extraTips}
         </div>
         <button
           type="button"

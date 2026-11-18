@@ -448,11 +448,10 @@ export default function PreDispatchInspectionPage() {
                 <label className={fieldLabel}>Part No.</label>
                 <input
                   type="text"
-                  readOnly
                   value={header.partNo}
-                  className={`${metaInput} bg-slate-50 cursor-default`}
-                  tabIndex={-1}
-                  placeholder="From part master"
+                  onChange={(e) => updateHeader("partNo", e.target.value)}
+                  className={metaInput}
+                  placeholder="Part no."
                 />
               </div>
               <div>

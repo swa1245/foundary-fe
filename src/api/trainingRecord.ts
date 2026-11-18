@@ -90,7 +90,7 @@ export async function saveTrainingRecord(payload: {
     header?: TrainingRecordHeader;
     rows?: TrainingRecordRow[];
   }>(res);
-  if (!res.ok) throw new Error(data.error || "Failed to save Training Record.");
+  if (!res.ok) throw new Error(data.error || "Failed to save On Job Training Record.");
   return {
     header: { ...blankTrainingRecordHeader(), ...(data.header || payload.header) },
     rows: Array.isArray(data.rows)
@@ -104,5 +104,5 @@ export async function deleteTrainingRecord(id: number): Promise<void> {
     method: "DELETE",
   });
   const data = await parseJson<{ error?: string }>(res);
-  if (!res.ok) throw new Error(data.error || "Failed to delete Training Record.");
+  if (!res.ok) throw new Error(data.error || "Failed to delete On Job Training Record.");
 }

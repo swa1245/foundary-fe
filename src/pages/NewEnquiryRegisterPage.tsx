@@ -16,8 +16,6 @@ import {
   type NewEnquiryRow,
   type NewEnquiryTextField,
 } from "../api/newEnquiryRegister";
-import PartMasterSelect from "../components/PartMasterSelect";
-
 const NAV_COL_COUNT = NEW_ENQUIRY_TEXT_FIELDS.length;
 
 function parseDateString(value: string): Date | null {
@@ -482,26 +480,13 @@ export default function NewEnquiryRegisterPage() {
                         {textInput(idx, nextCol(), "customerName", row.customerName, {
                           w: "min-w-[140px]",
                         })}
-                        <td className={`${td} min-w-[180px] p-1`}>
-                          <PartMasterSelect
-                            partName={row.partName}
-                            partNumber={row.partNo}
-                            onSelect={(p) => {
-                              updateRow(idx, "partName", p.partName);
-                              updateRow(idx, "partNo", p.partNumber);
-                            }}
-                          />
-                        </td>
-                        {nextCol() != null ? null : null}
-                        <td className={`${td} min-w-[120px]`}>
-                          <input
-                            readOnly
-                            value={row.partNo}
-                            className={`${inputBase} text-center bg-slate-50 cursor-default`}
-                            tabIndex={-1}
-                          />
-                        </td>
-                        {nextCol() != null ? null : null}
+                        {textInput(idx, nextCol(), "partName", row.partName, {
+                          w: "min-w-[140px]",
+                        })}
+                        {textInput(idx, nextCol(), "partNo", row.partNo, {
+                          center: true,
+                          w: "min-w-[120px]",
+                        })}
                         {textInput(idx, nextCol(), "materialGrade", row.materialGrade, {
                           center: true,
                           w: "min-w-[110px]",

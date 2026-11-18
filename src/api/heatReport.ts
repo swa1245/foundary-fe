@@ -26,12 +26,14 @@ export type HeatRow = {
   partNames: string;
   pig: string;
   crca: string;
+  ms: string;
   rr: string;
   boring: string;
   shellCoke: string;
   fesi: string;
   fesiMg: string;
   covering: string;
+  othersS: string;
   othersCu: string;
   othersInno: string;
   othersMn: string;
@@ -74,12 +76,14 @@ export const HEAT_ROW_FIELDS = [
   "partNames",
   "pig",
   "crca",
+  "ms",
   "rr",
   "boring",
   "shellCoke",
   "fesi",
   "fesiMg",
   "covering",
+  "othersS",
   "othersCu",
   "othersInno",
   "othersMn",
@@ -108,12 +112,14 @@ export type HeatRowField = (typeof HEAT_ROW_FIELDS)[number];
 
 export const ADDITION_TOTAL_FIELDS = [
   "crca",
+  "ms",
   "rr",
   "boring",
   "shellCoke",
   "fesi",
   "fesiMg",
   "covering",
+  "othersS",
   "othersCu",
   "othersInno",
   "othersMn",
@@ -228,12 +234,14 @@ export function blankHeatRow(): HeatRow {
     partNames: "",
     pig: "",
     crca: "",
+    ms: "",
     rr: "",
     boring: "",
     shellCoke: "",
     fesi: "",
     fesiMg: "",
     covering: "",
+    othersS: "",
     othersCu: "",
     othersInno: "",
     othersMn: "",

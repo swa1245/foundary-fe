@@ -1,5 +1,10 @@
 import { apiFetch, parseJson } from "./client";
 
+/** Server-driven sheet column rules (do not infer from email on the client). */
+export type OrgSheetUi = {
+  heatReportHiddenFields?: string[];
+};
+
 export type FoundaryUser = {
   id: number;
   username: string;
@@ -11,6 +16,7 @@ export type FoundaryUser = {
   featureMode?: string;
   enabledModules?: string[];
   enabledSections?: string[];
+  sheetUi?: OrgSheetUi;
 };
 
 /** Clears legacy dummy-auth localStorage from earlier FE stub. */

@@ -14,6 +14,7 @@ import {
   User,
   UserPlus,
   Users,
+  Wrench,
   X,
 } from "lucide-react";
 import { Navigate, useNavigate } from "react-router-dom";
@@ -184,6 +185,7 @@ export default function TeamPage() {
   ).length;
   const qualityCount = operators.filter((op) => op.role === "quality").length;
   const labCount = operators.filter((op) => op.role === "lab").length;
+  const maintenanceCount = operators.filter((op) => op.role === "maintenance").length;
   const seatsFull = maxOperators > 0 && operators.length >= maxOperators;
 
   return (
@@ -200,7 +202,7 @@ export default function TeamPage() {
         <PortalPageHeader
           icon={Users}
           title="Team"
-          subtitle="Create Production, Quality, and Lab logins"
+          subtitle="Create Production, Quality, Lab, and Maintenance logins"
           countLabel={`${operators.length}/${maxOperators || 0} seats`}
           actions={
             <button
@@ -227,7 +229,7 @@ export default function TeamPage() {
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4">
               <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
                 <p className="text-[11px] font-extrabold uppercase tracking-wide text-slate-400">Organization</p>
                 <p className="text-sm font-black text-slate-900 mt-2">{user.organizationName || "Foundary"}</p>
@@ -249,6 +251,10 @@ export default function TeamPage() {
               <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
                 <p className="text-[11px] font-extrabold uppercase tracking-wide text-slate-400">Lab</p>
                 <p className="text-sm font-black text-slate-900 mt-2">{labCount}</p>
+              </div>
+              <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
+                <p className="text-[11px] font-extrabold uppercase tracking-wide text-slate-400">Maintenance</p>
+                <p className="text-sm font-black text-slate-900 mt-2">{maintenanceCount}</p>
               </div>
             </div>
 
@@ -305,7 +311,9 @@ export default function TeamPage() {
                                   ? "bg-emerald-50 text-emerald-700"
                                   : op.role === "lab"
                                     ? "bg-sky-50 text-sky-700"
-                                    : "bg-[#1b365d]/10 text-[#1b365d]"
+                                    : op.role === "maintenance"
+                                      ? "bg-amber-50 text-amber-800"
+                                      : "bg-[#1b365d]/10 text-[#1b365d]"
                               }`}
                             >
                               {teamRoleLabel(op.role)}
@@ -412,7 +420,7 @@ export default function TeamPage() {
                 <label className="text-[11px] font-extrabold text-slate-500 uppercase tracking-wide mb-2 block">
                   Role <span className="text-rose-500">*</span>
                 </label>
-                <div className="grid grid-cols-3 gap-2.5">
+                <div className="grid grid-cols-2 gap-2.5">
                   <button
                     type="button"
                     onClick={() => setForm({ ...form, role: "production" })}
@@ -474,6 +482,27 @@ export default function TeamPage() {
                       <FlaskConical size={15} strokeWidth={2.2} />
                     </span>
                     <span className="text-sm font-extrabold">Lab</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setForm({ ...form, role: "maintenance" })}
+                    className={`flex items-center gap-2 rounded-xl border px-3 py-2.5 transition-all ${
+                      form.role === "maintenance"
+                        ? "bg-amber-600 border-amber-600 text-white shadow-sm"
+                        : "bg-slate-50 border-slate-200 text-slate-700 hover:border-slate-300 hover:bg-white"
+                    }`}
+                  >
+                    <span
+                      className={`flex items-center justify-center w-8 h-8 rounded-lg shrink-0 ${
+                        form.role === "maintenance"
+                          ? "bg-white/15 text-white"
+                          : "bg-white border border-slate-200 text-amber-700"
+                      }`}
+                    >
+                      <Wrench size={15} strokeWidth={2.2} />
+                    </span>
+                    <span className="text-sm font-extrabold">Maintenance</span>
                   </button>
                 </div>
               </div>

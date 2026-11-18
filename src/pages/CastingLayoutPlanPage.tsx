@@ -504,10 +504,10 @@ export default function CastingLayoutPlanPage() {
                       <td className={`${td} min-w-[100px]`}>
                         <input
                           type="text"
-                          readOnly
                           value={row.partNo}
-                          className={`${inputBase} bg-slate-50 cursor-default`}
-                          tabIndex={-1}
+                          onChange={(e) => updateRow(index, "partNo", e.target.value)}
+                          className={inputBase}
+                          placeholder="Part no."
                         />
                       </td>
                       {MONTH_KEYS.map((k) => (

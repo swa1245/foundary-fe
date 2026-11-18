@@ -133,7 +133,8 @@ export function useSheetColumnFill<F extends string, R>(options: Options<F, R>) 
     (e: KeyboardEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>, index: number, field: F) => {
       const mod = e.ctrlKey || e.metaKey;
       if (!mod) return;
-      if (e.key === "d" || e.key === "D" || e.key === "ArrowDown") {
+      // Ctrl+D only — Ctrl+ArrowDown is reserved on sheets that copy a full row.
+      if (e.key === "d" || e.key === "D") {
         e.preventDefault();
         fillFieldsDown(index, fieldsForFill(index, field));
       }

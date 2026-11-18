@@ -11,6 +11,10 @@ export type PartPick = {
   cardNo: string;
   listType: PartListType | "";
   castingCavity?: string;
+  /** Carried from Part Master at select time so Heat Report can fill Casting WT without re-match. */
+  castingWt?: string;
+  bunchWt?: string;
+  grade?: string;
 };
 
 export function formatPartLabel(part: Pick<PartPick, "partName" | "partNumber">): string {
@@ -18,15 +22,17 @@ export function formatPartLabel(part: Pick<PartPick, "partName" | "partNumber">)
 }
 
 function toPick(part: PartPick | PartMasterRow): PartPick {
+  const master = part as PartMasterRow & PartPick;
   return {
     partName: String(part.partName || "").trim(),
     partNumber: String(part.partNumber || "").trim(),
     code: String(part.code || "").trim(),
     cardNo: String(part.cardNo || "").trim(),
     listType: (part.listType || "") as PartListType | "",
-    castingCavity: String(
-      "castingCavity" in part ? (part as PartMasterRow).castingCavity || "" : part.castingCavity || ""
-    ).trim(),
+    castingCavity: String(master.castingCavity || "").trim(),
+    castingWt: String(master.castingWt || "").trim(),
+    bunchWt: String(master.bunchWt || "").trim(),
+    grade: String(master.grade || "").trim(),
   };
 }
 
@@ -61,6 +67,10 @@ export function parsePartPicks(raw: string): PartPick[] {
               code: String(o.code ?? ""),
               cardNo: String(o.cardNo ?? ""),
               listType: (String(o.listType ?? "") as PartListType) || "",
+              castingCavity: String(o.castingCavity ?? ""),
+              castingWt: String(o.castingWt ?? ""),
+              bunchWt: String(o.bunchWt ?? ""),
+              grade: String(o.grade ?? ""),
             });
           }
           return toPick({ partName: "", partNumber: "", code: "", cardNo: "", listType: "" });

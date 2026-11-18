@@ -48,7 +48,6 @@ const CATEGORY_BLURBS: Record<string, string> = {
   purchase: "Purchase and supplier assessment / monitoring formats (admin).",
   store: "Daily stock, material issue, min-max levels, shelf life, and quarantine.",
   maintenance: "Preventive maintenance schedules, breakdowns, and machine history.",
-  registers: "Material and vendor stock registers for store control.",
 };
 
 type TourStep = {

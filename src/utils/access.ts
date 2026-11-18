@@ -32,7 +32,6 @@ const CATEGORY_MODULES: Record<string, string[]> = {
   store: ["store"],
   purchase: ["purchase"],
   maintenance: ["maintenance"],
-  registers: ["store"],
 };
 
 /** Production shop-floor formats (Production login only). */
@@ -85,7 +84,10 @@ export function categoriesForRole(role?: string): QualityCategory[] {
 
 function filterRecords(records: QualityRecord[], sectionSet: Set<string> | null): QualityRecord[] {
   if (!sectionSet) return records;
-  return records.filter((r) => !r.path || sectionSet.has(r.path));
+  return records.filter((r) => {
+    const key = r.path || r.featureKey;
+    return !key || sectionSet.has(key);
+  });
 }
 
 /** Role rules + org feature package + per-format sections from Superadmin. */
@@ -149,8 +151,8 @@ const SIDEBAR_CATEGORY_GROUPS: { label: string; categoryIds: string[] }[] = [
     categoryIds: ["inventory", "purchase", "store"],
   },
   {
-    label: "Maintenance & Registers",
-    categoryIds: ["maintenance", "registers"],
+    label: "Maintenance",
+    categoryIds: ["maintenance"],
   },
 ];
 

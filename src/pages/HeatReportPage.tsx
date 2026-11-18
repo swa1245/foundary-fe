@@ -70,9 +70,14 @@ import {
 import { formatHeatNo } from "../utils/heatNo";
 import { usePartMaster } from "../hooks/usePartMaster";
 import type { PartMasterRow } from "../api/partMaster";
-
 /** Client-only link so multi-part rows share one heat number. */
 type HeatRowUi = HeatRow & { heatGroupId?: string };
+
+/** Hidden columns come from server `sheetUi` (org session) — never hardcode emails here. */
+function heatReportHiddenSet(user: { sheetUi?: { heatReportHiddenFields?: string[] } } | null | undefined) {
+  const list = user?.sheetUi?.heatReportHiddenFields;
+  return new Set<string>(Array.isArray(list) ? list : []);
+}
 
 function newHeatGroupId() {
   return `hg-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -167,6 +172,18 @@ function matchPartRow(pick: PartPick, parts: PartMasterRow[]): PartMasterRow | u
   return scored[0]?.p;
 }
 
+/** Accept "1.25", "1,25", "1.25 kg", etc. */
+function parseWeightValue(raw: unknown): number | null {
+  const s = String(raw ?? "")
+    .trim()
+    .replace(",", ".");
+  if (!s) return null;
+  const m = s.match(/-?\d+(?:\.\d+)?/);
+  if (!m) return null;
+  const n = Number(m[0]);
+  return Number.isFinite(n) ? n : null;
+}
+
 function fillFromPartMaster(picks: PartPick[], parts: PartMasterRow[]) {
   const grades: string[] = [];
   const cavities: string[] = [];
@@ -177,18 +194,20 @@ function fillFromPartMaster(picks: PartPick[], parts: PartMasterRow[]) {
 
   for (const pick of picks) {
     const row = matchPartRow(pick, parts);
-    if (!row) continue;
-    const g = row.grade.trim();
-    const c = row.castingCavity.trim();
+    const g = String(pick.grade || row?.grade || "").trim();
+    const c = String(pick.castingCavity || row?.castingCavity || "").trim();
     if (g && !grades.includes(g)) grades.push(g);
     if (c && !cavities.includes(c)) cavities.push(c);
-    const wt = Number(String(row.castingWt || "").trim().replace(",", "."));
-    if (Number.isFinite(wt)) {
+
+    // Prefer values carried on the pick (set at select time); fall back to Part Master lookup.
+    // Prefer Part Master row matched by number; pick snapshot can be stale/wrong for same-name parts
+    const wt = parseWeightValue(row?.castingWt) ?? parseWeightValue(pick.castingWt);
+    if (wt != null) {
       castingWtSum += wt;
       castingWtAny = true;
     }
-    const bunch = Number(String(row.bunchWt || "").trim().replace(",", "."));
-    if (Number.isFinite(bunch)) {
+    const bunch = parseWeightValue(pick.bunchWt) ?? parseWeightValue(row?.bunchWt);
+    if (bunch != null) {
       bunchWtSum += bunch;
       bunchWtAny = true;
     }
@@ -272,16 +291,18 @@ const FIELD_LABELS: Record<HeatRowField, string> = {
   heatNo: "Heat No.",
   grade: "Grade",
   cavity: "Cavity",
-  partNames: "Match Plate Name",
+  partNames: "Match Plate Name / No",
   castingWt: "Casting WT.",
   pig: "Pig",
   crca: "CRCA",
+  ms: "MS",
   rr: "R.R.",
   boring: "Boring",
   shellCoke: "Shell Coke",
   fesi: "FeSi",
   fesiMg: "FeSi Mg.",
   covering: "Covering",
+  othersS: "Sulphur",
   othersCu: "Cu",
   othersInno: "Inno",
   othersMn: "Mn",
@@ -390,6 +411,15 @@ export default function HeatReportPage() {
 
   const orgTitle = user?.organizationName || "Foundary";
   const orgAddress = user?.organizationAddress || "";
+  const hiddenHeatFields = useMemo(() => heatReportHiddenSet(user), [user?.sheetUi]);
+  const showPouringKwh = !hiddenHeatFields.has("pouringTimeTemp");
+  const visibleHeatFields = useMemo(
+    () =>
+      hiddenHeatFields.size
+        ? HEAT_ROW_FIELDS.filter((f) => !hiddenHeatFields.has(f))
+        : [...HEAT_ROW_FIELDS],
+    [hiddenHeatFields]
+  );
 
   const setShift = (shift: string) => {
     setFilterShift(shift);
@@ -437,6 +467,40 @@ export default function HeatReportPage() {
   useEffect(() => {
     void loadSheet(filterDate, filterShift);
   }, [filterDate, filterShift, loadSheet]);
+
+  // Backfill Casting WT / Bunch WT for old filed rows (and picks made before Part Master loaded).
+  useEffect(() => {
+    if (!partMasterRows.length || loading) return;
+    setRows((prev) => {
+      let changed = false;
+      const next = prev.map((row) => {
+        const picks =
+          parsePartPicks(row.partNames).length > 0
+            ? parsePartPicks(row.partNames)
+            : parsePartPicks(row.matchPlateName || "");
+        if (!picks.length) return row;
+        if (String(row.castingWt || "").trim() && String(row.bunchWt || "").trim()) return row;
+        const filled = fillFromPartMaster(picks, partMasterRows);
+        if (!filled.castingWt && !filled.bunchWt && !filled.grade && !filled.cavity) return row;
+        changed = true;
+        const updated = {
+          ...row,
+          grade: row.grade || filled.grade,
+          cavity: row.cavity || filled.cavity,
+          castingWt: row.castingWt || filled.castingWt,
+          bunchWt: row.bunchWt || filled.bunchWt,
+        };
+        updated.totalCastingKgs = computeTotalCastingKgs(updated);
+        updated.goodCastingWt = computeGoodCastingWt(
+          updated.totalCastingKgs,
+          updated.castingWt
+        );
+        updated.totalWt = computeTotalWt(updated.bunchWt, updated.totalBox || "");
+        return updated;
+      });
+      return changed ? next : prev;
+    });
+  }, [partMasterRows, loading, filterDate, filterShift]);
 
   const savedEntryKey = `${filterDate}::${filterShift}`;
   const savedEntryOptions = useMemo(
@@ -683,17 +747,17 @@ export default function HeatReportPage() {
   const handleExport = async () => {
     setExporting(true);
     try {
-      const headers = ["Sr", ...HEAT_ROW_FIELDS.map((f) => FIELD_LABELS[f])];
+      const headers = ["Sr", ...visibleHeatFields.map((f) => FIELD_LABELS[f])];
       const body = rows.map((r, i) => [
         i + 1,
-        ...HEAT_ROW_FIELDS.map((f) =>
+        ...visibleHeatFields.map((f) =>
           f === "partNames" ? formatPartPicksLabel(parsePartPicks(r.partNames)) : r[f] || ""
         ),
       ]);
       const totals = sumAdditionColumns(rows);
       body.push([
         "",
-        ...HEAT_ROW_FIELDS.map((f) =>
+        ...visibleHeatFields.map((f) =>
           f === "pig"
             ? "TOTAL"
             : (ADDITION_TOTAL_FIELDS as readonly string[]).includes(f)
@@ -715,7 +779,7 @@ export default function HeatReportPage() {
         ],
         columns: headers.map((h) => ({
           header: h,
-          width: h === "Match Plate Name" ? 22 : 12,
+          width: h === "Match Plate Name / No" ? 28 : 12,
         })),
         rows: body,
         signatures: [{ label: "Supervisor", value: header.supervisor }],
@@ -1069,7 +1133,7 @@ export default function HeatReportPage() {
             ]}
           >
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[2600px] border-separate border-spacing-0">
+              <table className="w-full min-w-[2760px] border-separate border-spacing-0">
                 <thead className="relative z-40">
                   <tr>
                     <th className={stickySrTh} rowSpan={2}>
@@ -1082,29 +1146,33 @@ export default function HeatReportPage() {
                       Grade
                     </th>
                     <th className={stickyPartTh} rowSpan={2}>
-                      Match Plate Name
+                      Match Plate Name / No
                     </th>
                     <th className={th} rowSpan={2}>
                       Pig
                     </th>
-                    <th className={thGroup} colSpan={11}>
+                    <th className={thGroup} colSpan={13}>
                       Furnace Additions (Kgs.)
                     </th>
                     <th className={th} rowSpan={2}>
                       Tapping Temp.
                     </th>
-                    <th className={th} rowSpan={2}>
-                      Pouring Time
-                    </th>
-                    <th className={th} rowSpan={2}>
-                      Furnace Start KWH
-                    </th>
-                    <th className={th} rowSpan={2}>
-                      Furnace End KWH
-                    </th>
-                    <th className={th} rowSpan={2}>
-                      Difference KWH
-                    </th>
+                    {showPouringKwh ? (
+                      <>
+                        <th className={th} rowSpan={2}>
+                          Pouring Time
+                        </th>
+                        <th className={th} rowSpan={2}>
+                          Furnace Start KWH
+                        </th>
+                        <th className={th} rowSpan={2}>
+                          Furnace End KWH
+                        </th>
+                        <th className={th} rowSpan={2}>
+                          Difference KWH
+                        </th>
+                      </>
+                    ) : null}
                     <th className={th} rowSpan={2}>
                       First Box Temp.
                     </th>
@@ -1142,12 +1210,14 @@ export default function HeatReportPage() {
                   </tr>
                   <tr>
                     <th className={th}>CRCA</th>
+                    <th className={th}>MS</th>
                     <th className={th}>R.R.</th>
                     <th className={th}>Boring</th>
                     <th className={th}>Shell Coke</th>
                     <th className={th}>FeSi</th>
                     <th className={th}>FeSi Mg.</th>
                     <th className={th}>Covering</th>
+                    <th className={th}>Sulphur</th>
                     <th className={th}>Cu</th>
                     <th className={th}>Inno</th>
                     <th className={th}>Mn</th>
@@ -1168,7 +1238,7 @@ export default function HeatReportPage() {
                       >
                         {index + 1}
                       </td>
-                      {HEAT_ROW_FIELDS.map((field) => {
+                      {visibleHeatFields.map((field) => {
                         if (field === "heatNo") {
                           const span = heatNoSpans[index] ?? 1;
                           if (span === 0) return null;
@@ -1196,7 +1266,7 @@ export default function HeatReportPage() {
                           {field === "partNames" ? (
                             <PartMasterSelect
                               multiple
-                              show="name"
+                              show="both"
                               className="min-w-[200px]"
                               selectedParts={parsePartPicks(row.partNames)}
                               onChangeParts={(parts) => {
@@ -1268,7 +1338,7 @@ export default function HeatReportPage() {
                                   return [...before, first, ...extras, ...after];
                                 });
                               }}
-                              placeholder="Select match plate name"
+                              placeholder="Select match plate name / no"
                             />
                           ) : field === "timeTaken" ? (
                             <input
@@ -1392,7 +1462,7 @@ export default function HeatReportPage() {
                         {additionColumnTotals[field] || "—"}
                       </td>
                     ))}
-                    {HEAT_ROW_FIELDS.filter(
+                    {visibleHeatFields.filter(
                       (f) =>
                         !(ADDITION_TOTAL_FIELDS as readonly string[]).includes(f) &&
                         f !== "heatNo" &&

@@ -1,6 +1,6 @@
 import { apiFetch, parseJson } from "./client";
 
-export type TeamRole = "production" | "quality" | "lab";
+export type TeamRole = "production" | "quality" | "lab" | "maintenance";
 
 export type TeamMember = {
   id: number;
@@ -14,6 +14,7 @@ export function teamRoleLabel(role: string | undefined): string {
   const r = String(role || "").toLowerCase();
   if (r === "quality") return "Quality";
   if (r === "lab") return "Lab";
+  if (r === "maintenance") return "Maintenance";
   if (r === "production" || r === "operator") return "Production";
   return role || "Member";
 }

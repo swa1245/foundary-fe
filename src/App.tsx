@@ -27,6 +27,8 @@ import ProductAuditPlanPage from "./pages/ProductAuditPlanPage";
 import ProductAuditReportPage from "./pages/ProductAuditReportPage";
 import ExternalLabTestingPlanPage from "./pages/ExternalLabTestingPlanPage";
 import QualityUploadRegisterPage from "./pages/QualityUploadRegisterPage";
+import AnnualAuditPlanPage from "./pages/AnnualAuditPlanPage";
+import AuditSchedulePage from "./pages/AuditSchedulePage";
 import IncomingNcRegisterPage from "./pages/IncomingNcRegisterPage";
 import CustomerComplaintRegisterPage from "./pages/CustomerComplaintRegisterPage";
 import ProcessValidationReportPage from "./pages/ProcessValidationReportPage";
@@ -42,6 +44,7 @@ import TrainingNeedIdentificationPage from "./pages/TrainingNeedIdentificationPa
 import TrainingPlanPage from "./pages/TrainingPlanPage";
 import SkillMatrixPage from "./pages/SkillMatrixPage";
 import TrainingRecordPage from "./pages/TrainingRecordPage";
+import EmployeeTrainingRecordPage from "./pages/EmployeeTrainingRecordPage";
 import TeamPage from "./pages/TeamPage";
 import SandMixerSetupPage from "./pages/SandMixerSetupPage";
 import FurnaceLiningPage from "./pages/FurnaceLiningPage";
@@ -63,6 +66,8 @@ import ShelfLifePage from "./pages/ShelfLifePage";
 import QuarantineAreaPage from "./pages/QuarantineAreaPage";
 import SupplierMonitoringPage from "./pages/SupplierMonitoringPage";
 import ReevaluationPlanPage from "./pages/ReevaluationPlanPage";
+import ApprovedSubcontractorsPage from "./pages/ApprovedSubcontractorsPage";
+import ApprovedSuppliersPage from "./pages/ApprovedSuppliersPage";
 import ProductRealisationPage from "./pages/ProductRealisationPage";
 import EnquiryContractReviewPage from "./pages/EnquiryContractReviewPage";
 import CustomerSatisfactionSurveyPage from "./pages/CustomerSatisfactionSurveyPage";
@@ -70,9 +75,12 @@ import NewEnquiryRegisterPage from "./pages/NewEnquiryRegisterPage";
 import RiskAssessmentPage from "./pages/RiskAssessmentPage";
 import ToolingListPage from "./pages/ToolingListPage";
 import ApqpReviewPage from "./pages/ApqpReviewPage";
+import ProcessChangeNotePage from "./pages/ProcessChangeNotePage";
+import EngineeringChangeNotePage from "./pages/EngineeringChangeNotePage";
 import MachineBreakdownSummaryPage from "./pages/MachineBreakdownSummaryPage";
 import PreventiveMaintenanceSchedulePage from "./pages/PreventiveMaintenanceSchedulePage";
 import MachineHistoryCardPage from "./pages/MachineHistoryCardPage";
+import PreventiveWorkInstructionPage from "./pages/PreventiveWorkInstructionPage";
 import PartMasterPage from "./pages/PartMasterPage";
 import MasterListPage from "./pages/MasterListPage";
 import InwardRegisterPage from "./pages/InwardRegisterPage";
@@ -163,6 +171,28 @@ export default function App() {
             path="/quality/test-certificate"
             element={<QualityUploadRegisterPage registerKey="test_certificate" />}
           />
+          <Route path="/iqa/annual-audit-plan" element={<AnnualAuditPlanPage />} />
+          <Route path="/iqa/audit-schedule" element={<AuditSchedulePage />} />
+          <Route
+            path="/iqa/audit-nonconformance"
+            element={
+              <QualityUploadRegisterPage
+                registerKey="audit_nonconformance"
+                categoryId="iqa-qa"
+                subtitle="Internal Quality Audit"
+              />
+            }
+          />
+          <Route
+            path="/iqa/audit-observation"
+            element={
+              <QualityUploadRegisterPage
+                registerKey="audit_observation"
+                categoryId="iqa-qa"
+                subtitle="Internal Quality Audit"
+              />
+            }
+          />
           <Route
             path="/quality/statistical-process-control"
             element={
@@ -242,6 +272,14 @@ export default function App() {
             }
           />
           <Route
+            path="/hr/employee-training-record"
+            element={
+              <AdminRoute>
+                <EmployeeTrainingRecordPage />
+              </AdminRoute>
+            }
+          />
+          <Route
             path="/hr/team"
             element={
               <AdminRoute>
@@ -284,10 +322,62 @@ export default function App() {
           <Route path="/store/dispatch" element={<StoreDispatchPage />} />
           <Route path="/store/part-store" element={<PartStorePage />} />
           <Route
+            path="/purchase/purchase-order"
+            element={
+              <AdminRoute>
+                <QualityUploadRegisterPage
+                  registerKey="purchase_order"
+                  categoryId="purchase"
+                  subtitle="Purchase"
+                />
+              </AdminRoute>
+            }
+          />
+          <Route
+            path="/purchase/subcontractor-assessment"
+            element={
+              <AdminRoute>
+                <QualityUploadRegisterPage
+                  registerKey="subcontractor_assessment"
+                  categoryId="purchase"
+                  subtitle="Purchase"
+                />
+              </AdminRoute>
+            }
+          />
+          <Route
+            path="/purchase/supplier-trader-assessment"
+            element={
+              <AdminRoute>
+                <QualityUploadRegisterPage
+                  registerKey="supplier_trader_assessment"
+                  categoryId="purchase"
+                  subtitle="Purchase"
+                />
+              </AdminRoute>
+            }
+          />
+          <Route
             path="/purchase/supplier-monitoring"
             element={
               <AdminRoute>
                 <SupplierMonitoringPage />
+              </AdminRoute>
+            }
+          />
+          <Route
+            path="/purchase/approved-suppliers"
+            element={
+              <AdminRoute>
+                <ApprovedSuppliersPage />
+              </AdminRoute>
+            }
+          />
+          <Route
+            path="/purchase/approved-subcontractors"
+            element={
+              <AdminRoute>
+                <ApprovedSubcontractorsPage />
               </AdminRoute>
             }
           />
@@ -321,6 +411,8 @@ export default function App() {
           />
           <Route path="/marketing/tooling-list" element={<ToolingListPage />} />
           <Route path="/marketing/apqp-review" element={<ApqpReviewPage />} />
+          <Route path="/marketing/process-change-note" element={<ProcessChangeNotePage />} />
+          <Route path="/marketing/engineering-change-note" element={<EngineeringChangeNotePage />} />
           <Route
             path="/maintenance/machine-breakdown-summary"
             element={<MachineBreakdownSummaryPage />}
@@ -332,6 +424,10 @@ export default function App() {
           <Route
             path="/maintenance/machine-history"
             element={<MachineHistoryCardPage />}
+          />
+          <Route
+            path="/maintenance/preventive-work-instruction"
+            element={<PreventiveWorkInstructionPage />}
           />
           <Route path="/production/part-master" element={<PartMasterPage />} />
           <Route path="/master-list/:listKey" element={<MasterListPage />} />

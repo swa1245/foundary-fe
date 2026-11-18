@@ -16,7 +16,8 @@ import AppLayout from "../layout/AppLayout";
 import PortalPageHeader, { PORTAL_PAGE_CLASS } from "../components/PortalPageHeader";
 import AppDatePicker from "../components/AppDatePicker";
 import PortalSelect from "../components/PortalSelect";
-import PartMasterSelect, { formatPartLabel } from "../components/PartMasterSelect";
+import PartMasterSelect, { formatPartLabel, type PartPick } from "../components/PartMasterSelect";
+import { usePartMaster } from "../hooks/usePartMaster";
 import PortalStatusBanner, { PortalLoadingPanel } from "../components/PortalStatusBanner";
 import SheetTipsHelp, { SheetTipsHelpButton } from "../components/SheetTipsHelp";
 import SheetFillableCell from "../components/SheetFillableCell";
@@ -100,9 +101,22 @@ function focusPlanCell(section: SectionKey, row: number, col: number) {
   el.select();
 }
 
+function gradeForPart(pick: PartPick, parts: { partName: string; partNumber: string; grade: string }[]) {
+  const name = pick.partName.trim().toLowerCase();
+  const number = pick.partNumber.trim().toLowerCase();
+  const match = parts.find((row) => {
+    const pName = row.partName.trim().toLowerCase();
+    const pNumber = row.partNumber.trim().toLowerCase();
+    if (number && pNumber === number) return !name || pName === name;
+    return Boolean(name && pName === name);
+  });
+  return match?.grade?.trim() || "";
+}
+
 export default function DailyProductionPlanPage() {
   const { user, loading: authLoading, logout } = useAuth();
   const navigate = useNavigate();
+  const { parts: partMasterRows } = usePartMaster();
   const [filterDate, setFilterDate] = useState(todayIso);
   const [savedDates, setSavedDates] = useState<string[]>([]);
   const [header, setHeader] = useState<DailyPlanHeader>(() => blankDailyPlanHeader());
@@ -196,6 +210,21 @@ export default function DailyProductionPlanPage() {
   const setList = (section: SectionKey, next: DailyPlanRow[]) => {
     if (section === "actual") setRows(next);
     else setTomorrowRows(next);
+  };
+
+  const applyPart = (section: SectionKey, index: number, pick: PartPick) => {
+    const setter = section === "actual" ? setRows : setTomorrowRows;
+    setter((prev) =>
+      prev.map((row, i) =>
+        i === index
+          ? {
+              ...row,
+              partNameNo: formatPartLabel(pick),
+              gradeCiSg: gradeForPart(pick, partMasterRows),
+            }
+          : row
+      )
+    );
   };
 
   const updateRow = (
@@ -492,7 +521,7 @@ export default function DailyProductionPlanPage() {
                     {field === "partNameNo" ? (
                       <PartMasterSelect
                         value={row.partNameNo}
-                        onSelect={(p) => updateRow(section, index, "partNameNo", formatPartLabel(p))}
+                        onSelect={(p) => applyPart(section, index, p)}
                       />
                     ) : (
                       <SheetFillableCell

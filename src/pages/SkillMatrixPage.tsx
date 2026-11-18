@@ -1,4 +1,4 @@
-import { useCallback, useEffect, Fragment, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
@@ -185,45 +185,6 @@ export default function SkillMatrixPage() {
     });
   };
 
-  const addSection = () => {
-    setData((prev) => {
-      let n = prev.sections.length + 1;
-      let name = `SECTION ${n}`;
-      const used = new Set(prev.sections.map((s) => s.toUpperCase()));
-      while (used.has(name.toUpperCase())) {
-        n += 1;
-        name = `SECTION ${n}`;
-      }
-      return { ...prev, sections: [...prev.sections, name] };
-    });
-  };
-
-  const renameSection = (index: number, value: string) => {
-    setData((prev) => {
-      const oldName = prev.sections[index];
-      const sections = [...prev.sections];
-      sections[index] = value;
-      return {
-        ...prev,
-        sections,
-        rows: prev.rows.map((r) =>
-          r.section === oldName ? { ...r, section: value } : r
-        ),
-      };
-    });
-  };
-
-  const removeSection = (index: number) => {
-    setData((prev) => {
-      const name = prev.sections[index];
-      return {
-        ...prev,
-        sections: prev.sections.filter((_, i) => i !== index),
-        rows: renumberRows(prev.rows.filter((r) => r.section !== name)),
-      };
-    });
-  };
-
   const removeRow = (index: number) => {
     setData((prev) => ({
       ...prev,
@@ -281,13 +242,13 @@ export default function SkillMatrixPage() {
           { label: "Approved By", value: data.approvedBy || "—" },
           {
             label: "Legend",
-            value: "0 Cannot Do · 1 Unskilled · 2 Skilled · 3 Expert · NA Not Applicable",
+            value:
+              "0 Cannot Do · 1 Can just do but unskilled · 2 Skilled · 3 Expert (Skilled and Can train others) · N/A Not Applicable",
           },
         ],
         columns: [
           { header: "Sr", width: 6 },
-          { header: "Section", width: 18 },
-          { header: "Employee Name", width: 22 },
+          { header: "Names of personnel", width: 22 },
           { header: "Designation", width: 18 },
           ...data.skills.map((s, i) => ({
             header: s.trim() || `Skill ${i + 1}`,
@@ -296,7 +257,6 @@ export default function SkillMatrixPage() {
         ],
         rows: data.rows.map((r) => [
           r.srNo,
-          r.section,
           r.employeeName,
           r.designation,
           ...r.ratings.map((x) => x || ""),
@@ -340,9 +300,13 @@ export default function SkillMatrixPage() {
                 <ArrowLeft className="w-3.5 h-3.5" />
                 Back
               </button>
-              <button type="button" onClick={addSection} className={PORTAL_BTN_SECONDARY}>
+              <button
+                type="button"
+                onClick={() => addEmployeeToSection("")}
+                className={PORTAL_BTN_SECONDARY}
+              >
                 <Plus className="w-3.5 h-3.5" />
-                Add section
+                Add row
               </button>
               <button type="button" onClick={addSkill} className={PORTAL_BTN_SECONDARY}>
                 <Plus className="w-3.5 h-3.5" />
@@ -388,7 +352,7 @@ export default function SkillMatrixPage() {
               type="text"
               value={data.periodLabel}
               onChange={(e) => updateMeta("periodLabel", e.target.value)}
-              placeholder="e.g. OCT25 TO APR 25"
+              placeholder="APR26 TO SEPT26"
               className={inputBase}
             />
           </div>
@@ -410,8 +374,8 @@ export default function SkillMatrixPage() {
           <span className="mr-3"><strong>0</strong> Cannot Do</span>
           <span className="mr-3"><strong>1</strong> Can just do but unskilled</span>
           <span className="mr-3"><strong>2</strong> Skilled</span>
-          <span className="mr-3"><strong>3</strong> Expert (can train others)</span>
-          <span className="mr-3"><strong>NA</strong> Not Applicable</span>
+          <span className="mr-3"><strong>3</strong> Expert (Skilled and Can train others)</span>
+          <span className="mr-3"><strong>N/A</strong> Not Applicable</span>
           <span className="text-slate-400">· Click cell to cycle</span>
         </div>
 
@@ -443,7 +407,7 @@ export default function SkillMatrixPage() {
                 <thead>
                   <tr>
                     <th className={`${th} w-12`}>Sr</th>
-                    <th className={`${th} min-w-[160px]`}>Employee Name</th>
+                    <th className={`${th} min-w-[180px]`}>Names of personnel</th>
                     <th className={`${th} min-w-[140px]`}>Designation</th>
                     {data.skills.map((skill, skillIndex) => (
                       <th key={`sk-${skillIndex}`} className={`${th} w-14 p-1 align-bottom`}>
@@ -472,135 +436,76 @@ export default function SkillMatrixPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {data.sections.length === 0 ? (
+                  {data.rows.length === 0 ? (
                     <tr>
                       <td
                         colSpan={3 + data.skills.length + 1}
                         className="px-4 py-12 text-center border border-slate-200"
                       >
-                        <p className="text-sm font-bold text-slate-600">No sections yet</p>
-                        <p className="mt-1 text-xs font-semibold text-slate-400">
-                          Add a section first, then add employees in that section.
-                        </p>
+                        <p className="text-sm font-bold text-slate-600">No personnel yet</p>
                         <button
                           type="button"
-                          onClick={addSection}
+                          onClick={() => addEmployeeToSection("")}
                           className="mt-4 inline-flex items-center gap-1.5 text-xs font-bold rounded-xl px-3.5 py-2 bg-[#1b365d] text-white hover:bg-[#152c4f]"
                         >
                           <Plus className="w-3.5 h-3.5" />
-                          Add section
+                          Add row
                         </button>
                       </td>
                     </tr>
                   ) : (
-                    data.sections.map((section, sectionIndex) => {
-                    const sectionRows = data.rows
-                      .map((row, index) => ({ row, index }))
-                      .filter(({ row }) => row.section === section);
-                    const colSpan = 3 + data.skills.length + 1;
-                    return (
-                      <Fragment key={`sec-${sectionIndex}`}>
-                        <tr className="bg-[#1b365d]">
-                          <td colSpan={colSpan} className="px-3 py-1.5 border border-slate-300">
-                            <div className="flex items-center gap-2 min-h-[32px]">
-                              <input
-                                type="text"
-                                value={section}
-                                onChange={(e) => renameSection(sectionIndex, e.target.value)}
-                                className="flex-1 min-w-[160px] max-w-md h-8 px-2 text-[11px] font-extrabold uppercase tracking-wide text-white bg-white/10 border border-white/20 rounded-lg outline-none focus:bg-white/20"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => addEmployeeToSection(section)}
-                                className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg bg-white text-[#1b365d] text-[11px] font-extrabold hover:bg-sky-50"
-                                title={`Add employee to ${section}`}
-                              >
-                                <Plus className="w-3.5 h-3.5" />
-                                Add
-                              </button>
-                              {data.sections.length > 0 ? (
-                                <button
-                                  type="button"
-                                  onClick={() => removeSection(sectionIndex)}
-                                  className="p-1.5 rounded-lg text-white/70 hover:bg-white/10 hover:text-white"
-                                  title="Remove section"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
-                              ) : null}
-                            </div>
+                    data.rows.map((row, index) => (
+                      <tr
+                        key={`sm-${index}`}
+                        className="border-b border-slate-100 hover:bg-slate-50/60"
+                      >
+                        <td className={`${td} text-center font-bold text-slate-600`}>
+                          {row.srNo}
+                        </td>
+                        <td className={td}>
+                          <input
+                            type="text"
+                            value={row.employeeName}
+                            onChange={(e) => updateRow(index, "employeeName", e.target.value)}
+                            placeholder="Name"
+                            className={`${inputBase} text-left`}
+                          />
+                        </td>
+                        <td className={td}>
+                          <input
+                            type="text"
+                            value={row.designation}
+                            onChange={(e) => updateRow(index, "designation", e.target.value)}
+                            placeholder="Designation"
+                            className={`${inputBase} text-left`}
+                          />
+                        </td>
+                        {row.ratings.map((rating, skillIndex) => (
+                          <td
+                            key={`rt-${index}-${skillIndex}`}
+                            className={`${td} p-0.5 text-center`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => cycleRating(index, skillIndex)}
+                              className={`w-full min-h-[34px] rounded-md text-[11px] font-black border transition-colors ${ratingClass(rating)}`}
+                              title="Click to cycle rating"
+                            >
+                              {rating === "NA" ? "N/A" : rating || "·"}
+                            </button>
                           </td>
-                        </tr>
-                        {sectionRows.length === 0 ? (
-                          <tr>
-                            <td
-                              colSpan={colSpan}
-                              className="px-4 py-3 text-[11px] font-semibold text-slate-400 border border-slate-200"
-                            >
-                              No employees in this section. Click Add.
-                            </td>
-                          </tr>
-                        ) : (
-                          sectionRows.map(({ row, index }) => (
-                            <tr
-                              key={`sm-${index}`}
-                              className="border-b border-slate-100 hover:bg-slate-50/60"
-                            >
-                              <td className={`${td} text-center font-bold text-slate-600`}>
-                                {row.srNo}
-                              </td>
-                              <td className={td}>
-                                <input
-                                  type="text"
-                                  value={row.employeeName}
-                                  onChange={(e) =>
-                                    updateRow(index, "employeeName", e.target.value)
-                                  }
-                                  placeholder="Employee name"
-                                  className={`${inputBase} text-left`}
-                                />
-                              </td>
-                              <td className={td}>
-                                <input
-                                  type="text"
-                                  value={row.designation}
-                                  onChange={(e) =>
-                                    updateRow(index, "designation", e.target.value)
-                                  }
-                                  placeholder="Designation"
-                                  className={`${inputBase} text-left`}
-                                />
-                              </td>
-                              {row.ratings.map((rating, skillIndex) => (
-                                <td
-                                  key={`rt-${index}-${skillIndex}`}
-                                  className={`${td} p-0.5 text-center`}
-                                >
-                                  <button
-                                    type="button"
-                                    onClick={() => cycleRating(index, skillIndex)}
-                                    className={`w-full min-h-[34px] rounded-md text-[11px] font-black border transition-colors ${ratingClass(rating)}`}
-                                    title="Click to cycle rating"
-                                  >
-                                    {rating || "·"}
-                                  </button>
-                                </td>
-                              ))}
-                              <td className={`${td} text-center`}>
-                                <button
-                                  type="button"
-                                  onClick={() => removeRow(index)}
-                                  className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
-                              </td>
-                            </tr>
-                          ))
-                        )}
-                      </Fragment>
-                    );
-                  })
+                        ))}
+                        <td className={`${td} text-center`}>
+                          <button
+                            type="button"
+                            onClick={() => removeRow(index)}
+                            className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))
                   )}
                 </tbody>
               </table>

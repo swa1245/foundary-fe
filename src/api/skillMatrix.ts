@@ -24,6 +24,29 @@ export type SkillMatrixData = {
 
 export const RATING_CYCLE: SkillRating[] = ["", "0", "1", "2", "3", "NA"];
 
+/** Column headers from the Skills Matrix sheet. */
+export const SKILL_MATRIX_SKILLS = [
+  "ISO Awareness",
+  "Quality Policy & Objectives",
+  "House Keeping",
+  "Safety & First Aid",
+  "Material Identification",
+  "Control Plan Reading",
+  "Customer Requirements",
+  "Record Keeping",
+  "Preventive Maintenance",
+  "Moulding",
+  "Core Assembly",
+  "Packing",
+  "Painting",
+  "Drilling",
+  "Shot Blasting",
+  "Rejection Identification",
+  "Sand Mixing",
+  "Charging",
+  "Knock-out",
+];
+
 export function cycleSkillRating(current: string): SkillRating {
   const idx = RATING_CYCLE.indexOf(current as SkillRating);
   return RATING_CYCLE[(idx + 1) % RATING_CYCLE.length];
@@ -53,7 +76,7 @@ export function blankSkillMatrixData(): SkillMatrixData {
     periodLabel: "",
     matrixDate: "",
     docRef: "",
-    skills: [""],
+    skills: [...SKILL_MATRIX_SKILLS],
     sections: [],
     rows: [],
     preparedBy: "",
@@ -92,9 +115,12 @@ export async function getSkillMatrix(): Promise<SkillMatrixData> {
   const res = await apiFetch("/api/hr/skill-matrix");
   const data = await parseJson<Partial<SkillMatrixData>>(res);
   const blank = blankSkillMatrixData();
+  const incomingSkills = Array.isArray(data.skills)
+    ? data.skills.map((s) => String(s ?? ""))
+    : [];
   const skills =
-    Array.isArray(data.skills) && data.skills.length
-      ? data.skills.map((s) => String(s ?? ""))
+    incomingSkills.length > 0 && incomingSkills.some((s) => s.trim())
+      ? incomingSkills
       : blank.skills;
   const rawRows = Array.isArray(data.rows) ? data.rows : [];
   const rows: SkillMatrixRow[] = rawRows.map((r, i) => ({

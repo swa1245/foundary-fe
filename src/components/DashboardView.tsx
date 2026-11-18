@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Activity,
@@ -6,7 +6,10 @@ import {
   ArrowRight,
   BarChart2,
   BarChart3,
+  Calendar,
+  Check,
   CheckCircle2,
+  ChevronDown,
   Filter,
   Flame,
   Loader2,
@@ -32,12 +35,6 @@ import {
   totalRejQty,
   type DefectKey,
 } from "../api/dailyRejectionReport";
-import {
-  getAbnormalSituation,
-  listAbnormalSituationMonths,
-} from "../api/abnormalSituation";
-import { listScrapNotes } from "../api/scrapNote";
-import { listSandTestingDates } from "../api/sandTesting";
 import { formatHeatNo } from "../utils/heatNo";
 import {
   getCategoryById,
@@ -51,18 +48,31 @@ type Props = {
   onOpenRecordModal: (record: QualityRecord, categoryName: string) => void;
 };
 
-type PeriodKey = "today" | "1w" | "2w" | "1m" | "all";
+type PeriodMode = "month" | "year" | "all";
 
 type PlanPoint = { date: string; label: string; planned: number; actual: number };
 
 type HeatTableRow = HeatRow & { date: string; shift: string };
 
-const PERIOD_OPTIONS: { key: PeriodKey; label: string; days: number }[] = [
-  { key: "today", label: "Today", days: 1 },
-  { key: "1w", label: "1 Week", days: 7 },
-  { key: "2w", label: "2 Weeks", days: 14 },
-  { key: "1m", label: "1 Month", days: 30 },
-  { key: "all", label: "All Time", days: 3650 },
+const PERIOD_MODE_OPTIONS: { key: PeriodMode; label: string }[] = [
+  { key: "month", label: "Month" },
+  { key: "year", label: "Year" },
+  { key: "all", label: "All Time" },
+];
+
+const MONTH_OPTIONS = [
+  { value: 1, label: "Jan" },
+  { value: 2, label: "Feb" },
+  { value: 3, label: "Mar" },
+  { value: 4, label: "Apr" },
+  { value: 5, label: "May" },
+  { value: 6, label: "Jun" },
+  { value: 7, label: "Jul" },
+  { value: 8, label: "Aug" },
+  { value: 9, label: "Sep" },
+  { value: 10, label: "Oct" },
+  { value: 11, label: "Nov" },
+  { value: 12, label: "Dec" },
 ];
 
 function toYmd(d: Date) {
@@ -72,39 +82,50 @@ function toYmd(d: Date) {
   return `${yyyy}-${mm}-${dd}`;
 }
 
-function periodStart(days: number): string {
-  const d = new Date();
-  d.setHours(0, 0, 0, 0);
-  d.setDate(d.getDate() - (days - 1));
-  return toYmd(d);
+function yearOptions(): number[] {
+  // Fixed range: 2024 … 2031
+  return Array.from({ length: 2031 - 2024 + 1 }, (_, i) => 2024 + i);
 }
 
-function inRange(dateStr: string, from: string) {
-  return Boolean(dateStr) && dateStr >= from;
+function resolvePeriodRange(
+  mode: PeriodMode,
+  year: number,
+  month: number
+): { from: string; to: string; label: string } {
+  const today = toYmd(new Date());
+  if (mode === "all") {
+    return { from: "2000-01-01", to: today, label: "All Time" };
+  }
+  if (mode === "year") {
+    const from = `${year}-01-01`;
+    const yearEnd = `${year}-12-31`;
+    return {
+      from,
+      to: yearEnd > today ? today : yearEnd,
+      label: String(year),
+    };
+  }
+  const mm = String(month).padStart(2, "0");
+  const from = `${year}-${mm}-01`;
+  const lastDay = new Date(year, month, 0).getDate();
+  const monthEnd = `${year}-${mm}-${String(lastDay).padStart(2, "0")}`;
+  const label = new Date(year, month - 1, 1).toLocaleString(undefined, {
+    month: "short",
+    year: "numeric",
+  });
+  return {
+    from,
+    to: monthEnd > today ? today : monthEnd,
+    label,
+  };
+}
+
+function inDateRange(dateStr: string, from: string, to: string) {
+  return Boolean(dateStr) && dateStr >= from && dateStr <= to;
 }
 
 function monthKeyFromDate(dateStr: string) {
   return String(dateStr || "").slice(0, 7);
-}
-
-function monthsOverlapping(fromYmd: string, toYmd: string): string[] {
-  const out: string[] = [];
-  const start = monthKeyFromDate(fromYmd);
-  const end = monthKeyFromDate(toYmd);
-  if (!/^\d{4}-\d{2}$/.test(start) || !/^\d{4}-\d{2}$/.test(end)) return out;
-  let y = Number(start.slice(0, 4));
-  let m = Number(start.slice(5, 7));
-  const ey = Number(end.slice(0, 4));
-  const em = Number(end.slice(5, 7));
-  while (y < ey || (y === ey && m <= em)) {
-    out.push(`${y}-${String(m).padStart(2, "0")}`);
-    m += 1;
-    if (m > 12) {
-      m = 1;
-      y += 1;
-    }
-  }
-  return out;
 }
 
 function formatDisplayDate(value: string) {
@@ -123,6 +144,13 @@ function formatMonthLabel(monthKey: string) {
 function formatKg(n: number) {
   if (!Number.isFinite(n) || n <= 0) return "0";
   return n >= 1000 ? `${(n / 1000).toFixed(1)} t` : `${Math.round(n)} kg`;
+}
+
+function formatRejWt(n: number) {
+  if (!Number.isFinite(n) || n <= 0) return "0 kg";
+  if (n >= 1000) return `${(n / 1000).toFixed(1)} t`;
+  const rounded = Math.round(n * 100) / 100;
+  return `${rounded} kg`;
 }
 
 function num(value: string | undefined): number {
@@ -151,20 +179,12 @@ async function mapPool<T, R>(
 
 function bucketPlanPoints(
   daily: { date: string; planned: number; actual: number }[],
-  period: PeriodKey
+  mode: PeriodMode
 ): PlanPoint[] {
-  if (period !== "all") {
-    const maxPts = period === "today" ? 1 : period === "1w" ? 7 : period === "2w" ? 14 : 15;
-    const sorted = [...daily].sort((a, b) => a.date.localeCompare(b.date));
-    const points =
-      sorted.length <= maxPts
-        ? sorted
-        : Array.from({ length: maxPts }, (_, i) => {
-            const index = Math.round((i * (sorted.length - 1)) / (maxPts - 1));
-            return sorted[index];
-          });
+  const sorted = [...daily].sort((a, b) => a.date.localeCompare(b.date));
 
-    return points.map((p) => ({
+  if (mode === "month") {
+    return sorted.map((p) => ({
       date: p.date,
       label: formatDisplayDate(p.date).slice(0, 5),
       planned: p.planned,
@@ -172,9 +192,9 @@ function bucketPlanPoints(
     }));
   }
 
-  // All Time → monthly buckets
+  // Year / All Time → monthly buckets
   const byMonth = new Map<string, { planned: number; actual: number }>();
-  for (const d of daily) {
+  for (const d of sorted) {
     const mk = monthKeyFromDate(d.date);
     const cur = byMonth.get(mk) || { planned: 0, actual: 0 };
     cur.planned += d.planned;
@@ -193,7 +213,10 @@ function bucketPlanPoints(
 
 export default function DashboardView({ user, onSelectCategory }: Props) {
   const navigate = useNavigate();
-  const [period, setPeriod] = useState<PeriodKey>("1w");
+  const now = new Date();
+  const [periodMode, setPeriodMode] = useState<PeriodMode>("month");
+  const [filterYear, setFilterYear] = useState(now.getFullYear());
+  const [filterMonth, setFilterMonth] = useState(now.getMonth() + 1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
@@ -202,9 +225,15 @@ export default function DashboardView({ user, onSelectCategory }: Props) {
   const [goodCastingKg, setGoodCastingKg] = useState(0);
   const [planAttainment, setPlanAttainment] = useState<number | null>(null);
   const [rejectionPct, setRejectionPct] = useState<number | null>(null);
-  const [abnormalCount, setAbnormalCount] = useState(0);
-  const [scrapNotesCount, setScrapNotesCount] = useState(0);
-  const [sandDatesCount, setSandDatesCount] = useState(0);
+  const [monthRejWeight, setMonthRejWeight] = useState(0);
+  const [topRejPart, setTopRejPart] = useState<{
+    partNameNo: string;
+    rejWeight: number;
+    prodWeight: number;
+    rejQty: number;
+    prodQty: number;
+    rejPct: number;
+  } | null>(null);
   const [rangeMeta, setRangeMeta] = useState("");
   const [heatRows, setHeatRows] = useState<HeatTableRow[]>([]);
   const [planSeries, setPlanSeries] = useState<PlanPoint[]>([]);
@@ -212,11 +241,15 @@ export default function DashboardView({ user, onSelectCategory }: Props) {
     []
   );
 
-  const periodLabel = PERIOD_OPTIONS.find((p) => p.key === period)?.label || "1 Week";
-  const todayObj = new Date();
+  const periodRange = useMemo(
+    () => resolvePeriodRange(periodMode, filterYear, filterMonth),
+    [periodMode, filterYear, filterMonth]
+  );
+  const periodLabel = periodRange.label;
   const syncedLabel = lastSyncedAt
     ? lastSyncedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
     : null;
+  const years = useMemo(() => yearOptions(), []);
 
   const filteredHeatRows = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
@@ -241,39 +274,28 @@ export default function DashboardView({ user, onSelectCategory }: Props) {
   const loadDashboard = useCallback(async () => {
     setLoading(true);
     setError("");
-    const days = PERIOD_OPTIONS.find((p) => p.key === period)?.days || 7;
-    const from = periodStart(days);
-    const today = toYmd(new Date());
-    setRangeMeta(`${formatDisplayDate(from)} – ${formatDisplayDate(today)}`);
+    const { from, to, label } = resolvePeriodRange(periodMode, filterYear, filterMonth);
+    setRangeMeta(
+      periodMode === "all"
+        ? "All Time"
+        : `${formatDisplayDate(from)} – ${formatDisplayDate(to)} · ${label}`
+    );
 
     try {
-      const [
-        heatDatesAll,
-        planDatesAll,
-        rejDatesAll,
-        abnormalMonthsAll,
-        scrapNotesAll,
-        sandDatesAll,
-      ] = await Promise.all([
+      const [heatDatesAll, planDatesAll, rejDatesAll] = await Promise.all([
         listHeatReportDates().catch(() => [] as HeatSavedEntry[]),
         listDailyPlanDates().catch(() => [] as string[]),
         listDailyRejectionDates().catch(() => [] as { reportDate: string }[]),
-        listAbnormalSituationMonths().catch(() => [] as string[]),
-        listScrapNotes().catch(() => [] as { reportDate?: string }[]),
-        listSandTestingDates().catch(() => [] as string[]),
       ]);
 
-      const heatDates = heatDatesAll.filter((e) => inRange(e.date, from));
-      const planDates = planDatesAll.filter((d) => inRange(d, from)).sort((a, b) => a.localeCompare(b));
+      const heatDates = heatDatesAll.filter((e) => inDateRange(e.date, from, to));
+      const planDates = planDatesAll
+        .filter((d) => inDateRange(d, from, to))
+        .sort((a, b) => a.localeCompare(b));
       const rejDates = rejDatesAll
         .map((d) => d.reportDate)
-        .filter((d) => inRange(d, from))
+        .filter((d) => inDateRange(d, from, to))
         .sort((a, b) => a.localeCompare(b));
-      const monthWindow = new Set(monthsOverlapping(from, today));
-      const abnormalMonths = abnormalMonthsAll.filter((m) => monthWindow.has(m));
-
-      setScrapNotesCount(scrapNotesAll.filter((n) => inRange(String(n.reportDate || ""), from)).length);
-      setSandDatesCount(sandDatesAll.filter((d) => inRange(d, from)).length);
 
       // Heats in range (batched)
       if (heatDates.length === 0) {
@@ -324,7 +346,7 @@ export default function DashboardView({ user, onSelectCategory }: Props) {
             actual: plan.rows.reduce((s, r) => s + num(r.actualBoxes), 0),
           };
         });
-        setPlanSeries(bucketPlanPoints(daily, period));
+        setPlanSeries(bucketPlanPoints(daily, periodMode));
         const totP = daily.reduce((s, d) => s + d.planned, 0);
         const totA = daily.reduce((s, d) => s + d.actual, 0);
         if (totP > 0) setPlanAttainment(Math.round((totA / totP) * 1000) / 10);
@@ -332,27 +354,61 @@ export default function DashboardView({ user, onSelectCategory }: Props) {
         else setPlanAttainment(null);
       }
 
-      // Rejection in range
+      // Rejection + highest-rej part for selected month / year / all-time range
       if (rejDates.length === 0) {
         setRejectionPct(null);
         setDefectMix([]);
+        setMonthRejWeight(0);
+        setTopRejPart(null);
       } else {
         const reports = await mapPool(rejDates, 5, (d) => getDailyRejectionReport(d));
+
         let prod = 0;
         let defectQty = 0;
+        let rejWeightSum = 0;
         const mixAcc = Object.fromEntries(DEFECT_KEYS.map((k) => [k, 0])) as Record<
           DefectKey,
           number
         >;
+        const partAcc = new Map<
+          string,
+          {
+            partNameNo: string;
+            rejWeight: number;
+            prodWeight: number;
+            rejQty: number;
+            prodQty: number;
+          }
+        >();
+
         for (const rej of reports) {
           for (const r of rej.rows) {
             prod += parseQty(r.prodQty);
             defectQty += totalRejQty(r);
+            rejWeightSum += parseQty(r.rejWeight);
             for (const key of DEFECT_KEYS) {
               mixAcc[key] += parseQty(r.defects[key]);
             }
+
+            const partNameNo = String(r.partNameNo || "").trim();
+            if (!partNameNo) continue;
+            const key = partNameNo.toLowerCase();
+            const prev = partAcc.get(key) || {
+              partNameNo,
+              rejWeight: 0,
+              prodWeight: 0,
+              rejQty: 0,
+              prodQty: 0,
+            };
+            prev.rejWeight += parseQty(r.rejWeight);
+            prev.prodWeight += parseQty(r.prodWeight);
+            prev.rejQty += totalRejQty(r);
+            prev.prodQty += parseQty(r.prodQty);
+            partAcc.set(key, prev);
           }
         }
+
+        setMonthRejWeight(Math.round(rejWeightSum * 1000) / 1000);
         setRejectionPct(prod > 0 ? Math.round((defectQty / prod) * 1000) / 10 : null);
         setDefectMix(
           DEFECT_KEYS.map((key) => ({
@@ -364,20 +420,30 @@ export default function DashboardView({ user, onSelectCategory }: Props) {
             .sort((a, b) => b.qty - a.qty)
             .slice(0, 8)
         );
-      }
 
-      // Abnormal situations overlapping months
-      if (abnormalMonths.length === 0) {
-        setAbnormalCount(0);
-      } else {
-        const abs = await mapPool(abnormalMonths, 3, (m) =>
-          getAbnormalSituation(m).catch(() => ({ rows: [] as { situation: string; rootCause: string }[] }))
-        );
-        setAbnormalCount(
-          abs.reduce(
-            (n, ab) => n + ab.rows.filter((r) => r.situation || r.rootCause).length,
-            0
-          )
+        // Highest Rej % = (total rej qty / total prod qty) × 100 for the period
+        const ranked = [...partAcc.values()]
+          .map((p) => ({
+            ...p,
+            rejPct: p.prodQty > 0 ? (p.rejQty / p.prodQty) * 100 : -1,
+          }))
+          .filter((p) => p.prodQty > 0 && p.rejQty > 0 && p.rejPct >= 0)
+          .sort((a, b) => {
+            if (b.rejPct !== a.rejPct) return b.rejPct - a.rejPct;
+            return b.rejQty - a.rejQty;
+          });
+        const top = ranked[0];
+        setTopRejPart(
+          top
+            ? {
+                partNameNo: top.partNameNo,
+                rejWeight: Math.round(top.rejWeight * 1000) / 1000,
+                prodWeight: Math.round(top.prodWeight * 1000) / 1000,
+                rejQty: top.rejQty,
+                prodQty: top.prodQty,
+                rejPct: Math.round(top.rejPct * 100) / 100,
+              }
+            : null
         );
       }
     } catch (err) {
@@ -387,7 +453,7 @@ export default function DashboardView({ user, onSelectCategory }: Props) {
       setLastSyncedAt(new Date());
       setLoading(false);
     }
-  }, [period]);
+  }, [periodMode, filterYear, filterMonth]);
 
   useEffect(() => {
     void loadDashboard();
@@ -415,7 +481,7 @@ export default function DashboardView({ user, onSelectCategory }: Props) {
                     {user.organizationName || "Foundary"}
                   </span>
                   <span className="mx-1.5 text-slate-300">·</span>
-                  {todayObj.toLocaleDateString(undefined, {
+                  {new Date().toLocaleDateString(undefined, {
                     weekday: "short",
                     day: "numeric",
                     month: "short",
@@ -466,13 +532,13 @@ export default function DashboardView({ user, onSelectCategory }: Props) {
             <span className="text-[11px] font-bold uppercase tracking-wide text-slate-400 mr-1 flex items-center gap-1">
               <Filter className="w-3.5 h-3.5" /> Period
             </span>
-            {PERIOD_OPTIONS.map((opt) => {
-              const isActive = period === opt.key;
+            {PERIOD_MODE_OPTIONS.map((opt) => {
+              const isActive = periodMode === opt.key;
               return (
                 <button
                   key={opt.key}
                   type="button"
-                  onClick={() => setPeriod(opt.key)}
+                  onClick={() => setPeriodMode(opt.key)}
                   className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all border ${
                     isActive
                       ? "bg-[#1b365d] text-white border-[#1b365d] shadow-sm"
@@ -483,6 +549,27 @@ export default function DashboardView({ user, onSelectCategory }: Props) {
                 </button>
               );
             })}
+            {periodMode !== "all" ? (
+              <PeriodSelectChip
+                label="Year"
+                value={String(filterYear)}
+                onChange={(v) => setFilterYear(Number(v))}
+                options={years.map((y) => ({ value: String(y), label: String(y) }))}
+                layout="list"
+              />
+            ) : null}
+            {periodMode === "month" ? (
+              <PeriodSelectChip
+                label="Month"
+                value={String(filterMonth)}
+                onChange={(v) => setFilterMonth(Number(v))}
+                options={MONTH_OPTIONS.map((m) => ({
+                  value: String(m.value),
+                  label: m.label,
+                }))}
+                layout="grid"
+              />
+            ) : null}
           </div>
         </div>
       </div>
@@ -540,19 +627,28 @@ export default function DashboardView({ user, onSelectCategory }: Props) {
               onClick={() => navigate("/quality/daily-rejection-report")}
             />
             <KpiCard
-              label="Abnormal open"
-              value={String(abnormalCount)}
-              hint={periodLabel}
+              label="Highest rej part"
+              value={
+                topRejPart
+                  ? topRejPart.partNameNo.length > 22
+                    ? `${topRejPart.partNameNo.slice(0, 20)}…`
+                    : topRejPart.partNameNo
+                  : "—"
+              }
+              hint={
+                topRejPart
+                  ? `${topRejPart.rejPct}% · rej ${formatRejWt(topRejPart.rejWeight)} · prod ${formatRejWt(topRejPart.prodWeight)} · ${periodLabel}`
+                  : `${periodLabel} · no rejection`
+              }
               icon={AlertTriangle}
-              tone={abnormalCount > 0 ? "warn" : "ok"}
-              onClick={() => navigate("/production/abnormal-situation")}
+              onClick={() => navigate("/quality/daily-rejection-report")}
             />
             <KpiCard
-              label="Scrap notes"
-              value={String(scrapNotesCount)}
-              hint={`${sandDatesCount} sand test day${sandDatesCount === 1 ? "" : "s"}`}
+              label="Total rej wt"
+              value={formatRejWt(monthRejWeight)}
+              hint={periodLabel}
               icon={BarChart3}
-              onClick={() => navigate("/production/scrap-note")}
+              onClick={() => navigate("/quality/daily-rejection-report")}
             />
           </section>
 
@@ -566,7 +662,7 @@ export default function DashboardView({ user, onSelectCategory }: Props) {
                   <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
                     <BarChart3 className="w-4 h-4 text-[#1b365d]" />
                     Planned vs actual boxes
-                    {period === "all" ? (
+                    {periodMode !== "month" ? (
                       <span className="text-[10px] font-bold text-slate-400 uppercase">
                         (monthly)
                       </span>
@@ -582,7 +678,7 @@ export default function DashboardView({ user, onSelectCategory }: Props) {
                 </button>
               </div>
               {planSeries.length === 0 ? (
-                <EmptyChart message={`No daily production plans in the last ${periodLabel}.`} />
+                <EmptyChart message={`No daily production plans for ${periodLabel}.`} />
               ) : (
                 <div className="h-56 flex items-end gap-3 px-1">
                   {planSeries.map((p) => (
@@ -636,7 +732,7 @@ export default function DashboardView({ user, onSelectCategory }: Props) {
                 </button>
               </div>
               {defectMix.length === 0 ? (
-                <EmptyChart message={`No rejection defects in the last ${periodLabel}.`} />
+                <EmptyChart message={`No rejection defects for ${periodLabel}.`} />
               ) : (
                 <div className="space-y-2.5">
                   {defectMix.map((d) => (
@@ -712,7 +808,7 @@ export default function DashboardView({ user, onSelectCategory }: Props) {
                       >
                         {searchTerm.trim()
                           ? `No heats matching “${searchTerm.trim()}”.`
-                          : `No heats in the last ${periodLabel}. Save Heat Reports to see rows here.`}
+                          : `No heats for ${periodLabel}. Save Heat Reports to see rows here.`}
                       </td>
                     </tr>
                   ) : (
@@ -789,6 +885,144 @@ export default function DashboardView({ user, onSelectCategory }: Props) {
   );
 }
 
+function PeriodSelectChip({
+  label,
+  value,
+  options,
+  onChange,
+  layout = "list",
+}: {
+  label: string;
+  value: string;
+  options: { value: string; label: string }[];
+  onChange: (value: string) => void;
+  layout?: "list" | "grid";
+}) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const selected = options.find((o) => o.value === value)?.label || value;
+
+  useEffect(() => {
+    if (!open) return;
+    const onDoc = (e: MouseEvent) => {
+      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", onDoc);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDoc);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  return (
+    <div ref={rootRef} className="relative">
+      <button
+        type="button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label={label}
+        onClick={() => setOpen((v) => !v)}
+        className={`inline-flex items-center gap-1.5 pl-2.5 pr-2.5 py-1.5 rounded-full border text-[#1b365d] transition-all ${
+          open
+            ? "border-[#1b365d] bg-[#1b365d] text-white shadow-md"
+            : "border-[#1b365d]/20 bg-gradient-to-b from-[#eef3f9] to-white shadow-[0_1px_2px_rgba(27,54,93,0.08)] hover:border-[#1b365d]/40 hover:shadow-sm"
+        }`}
+      >
+        <Calendar
+          className={`w-3.5 h-3.5 shrink-0 ${open ? "text-white/80" : "text-[#1b365d]/70"}`}
+          strokeWidth={2.2}
+        />
+        <span
+          className={`text-[10px] font-extrabold uppercase tracking-wide ${
+            open ? "text-white/70" : "text-[#1b365d]/55"
+          }`}
+        >
+          {label}
+        </span>
+        <span className="text-xs font-black tracking-tight">{selected}</span>
+        <ChevronDown
+          className={`w-3.5 h-3.5 transition-transform ${open ? "rotate-180 text-white/80" : "text-[#1b365d]/55"}`}
+        />
+      </button>
+
+      {open ? (
+        <div
+          role="listbox"
+          aria-label={label}
+          className="absolute left-0 top-[calc(100%+0.4rem)] z-50 min-w-[11.5rem] rounded-2xl border border-slate-200/90 bg-white p-2 shadow-[0_12px_32px_rgba(15,23,42,0.16)] animate-in fade-in zoom-in-95"
+        >
+          <div className="px-2.5 pt-1 pb-2 border-b border-slate-100 mb-2">
+            <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+              Select {label}
+            </p>
+          </div>
+          <div
+            className={
+              layout === "grid"
+                ? "grid grid-cols-3 gap-2"
+                : "flex flex-col gap-1 max-h-56 overflow-y-auto pr-0.5"
+            }
+          >
+            {options.map((o) => {
+              const isActive = o.value === value;
+              if (layout === "grid") {
+                return (
+                  <button
+                    key={o.value}
+                    type="button"
+                    role="option"
+                    aria-selected={isActive}
+                    onClick={() => {
+                      onChange(o.value);
+                      setOpen(false);
+                    }}
+                    className={`relative flex items-center justify-center min-h-[2.35rem] rounded-xl px-2 py-2 text-xs font-extrabold tracking-wide transition-all ${
+                      isActive
+                        ? "bg-[#1b365d] text-white shadow-[0_4px_10px_rgba(27,54,93,0.28)] ring-2 ring-[#1b365d]/15"
+                        : "bg-slate-50 text-slate-600 border border-slate-200/80 hover:bg-[#eef3f9] hover:text-[#1b365d] hover:border-[#1b365d]/25"
+                    }`}
+                  >
+                    {o.label}
+                    {isActive ? (
+                      <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-emerald-500 text-white inline-flex items-center justify-center shadow-sm ring-2 ring-white">
+                        <Check className="w-2.5 h-2.5" strokeWidth={3} />
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              }
+              return (
+                <button
+                  key={o.value}
+                  type="button"
+                  role="option"
+                  aria-selected={isActive}
+                  onClick={() => {
+                    onChange(o.value);
+                    setOpen(false);
+                  }}
+                  className={`flex items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-xs font-bold transition-all ${
+                    isActive
+                      ? "bg-[#1b365d] text-white shadow-sm"
+                      : "text-slate-700 hover:bg-[#eef3f9] hover:text-[#1b365d]"
+                  }`}
+                >
+                  <span>{o.label}</span>
+                  {isActive ? <Check className="w-3.5 h-3.5 shrink-0" strokeWidth={2.5} /> : null}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function KpiCard({
   label,
   value,
@@ -810,6 +1044,7 @@ function KpiCard({
     <button
       type="button"
       onClick={onClick}
+      title={hint}
       className="text-left bg-white border border-slate-200/90 rounded-2xl p-4 shadow-sm hover:shadow-md hover:border-[#1b365d]/25 transition-all"
     >
       <div className="flex items-center justify-between mb-2">
@@ -821,7 +1056,9 @@ function KpiCard({
         </span>
       </div>
       <p className={`text-2xl font-black tracking-tight ${valueColor}`}>{value}</p>
-      <p className="mt-1 text-[11px] font-semibold text-slate-500 truncate">{hint}</p>
+      <p className="mt-1 text-[11px] font-semibold text-slate-500 truncate" title={hint}>
+        {hint}
+      </p>
     </button>
   );
 }

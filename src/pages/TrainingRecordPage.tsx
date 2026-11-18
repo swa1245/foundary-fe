@@ -174,7 +174,7 @@ export default function TrainingRecordPage() {
       setHeader(saved.header);
       setRows(saved.rows);
       await loadList();
-      setStatus("Training Record saved.");
+      setStatus("On Job Training Record saved.");
       setStatusType("success");
     } catch (err) {
       setStatus(err instanceof Error ? err.message : "Save failed");
@@ -192,7 +192,7 @@ export default function TrainingRecordPage() {
       setDeleteOpen(false);
       startNew();
       await loadList();
-      setStatus("Training Record deleted.");
+      setStatus("On Job Training Record deleted.");
       setStatusType("success");
     } catch (err) {
       setStatus(err instanceof Error ? err.message : "Delete failed");
@@ -206,7 +206,7 @@ export default function TrainingRecordPage() {
     try {
       await exportFormalExcel({
         fileName: `On_Job_Training_Record_${header.employeeName || header.id || "New"}`,
-        sheetName: "Training Record",
+        sheetName: "On Job Training Record",
         companyName: orgTitle,
         companySubline: orgAddress,
         title: "ON JOB TRAINING RECORD",
@@ -267,7 +267,7 @@ export default function TrainingRecordPage() {
         <PortalPageHeader
           icon={GraduationCap}
           title="On Job Training Record"
-          subtitle="HR And Training · Training Record"
+          subtitle="HR And Training · On Job Training Record"
           countLabel={`${rows.length} entr${rows.length === 1 ? "y" : "ies"}`}
           actions={
             <div className="flex flex-wrap items-center gap-2">

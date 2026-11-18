@@ -40,6 +40,7 @@ const LEGACY_KEYS = [
 ] as const;
 
 export type CalibrationHeader = {
+  id?: number;
   planYear: string;
   planDate: string;
   periodStart: string;
@@ -71,10 +72,12 @@ export type CalibrationRevision = {
 };
 
 export type CalibrationYearEntry = {
+  id: number;
   year: string;
   planDate?: string;
   periodStart?: string;
   periodEnd?: string;
+  docRef?: string;
 };
 
 function parseIsoDate(value: string): Date | null {
@@ -183,25 +186,25 @@ export async function listCalibrationPlanYears(): Promise<CalibrationYearEntry[]
   return Array.isArray(data.years) ? data.years : [];
 }
 
-export async function getCalibrationPlan(year: string): Promise<{
+export async function getCalibrationPlan(id: number): Promise<{
   found: boolean;
   header: CalibrationHeader;
   rows: CalibrationRow[];
   revisions: CalibrationRevision[];
 }> {
-  const res = await apiFetch(
-    `/api/quality/calibration-plan?year=${encodeURIComponent(year)}`
-  );
+  const res = await apiFetch(`/api/quality/calibration-plan?id=${encodeURIComponent(String(id))}`);
   const data = await parseJson<{
     found?: boolean;
     header?: CalibrationHeader;
     rows?: CalibrationRow[];
     revisions?: CalibrationRevision[];
   }>(res);
+  const year = String(data.header?.planYear || "");
   const header = {
     ...blankCalibrationHeader(year),
     ...(data.header || {}),
     planYear: year,
+    id: data.header?.id,
   };
   // Don't invent period for brand-new / empty plans
   if (!data.found) {
@@ -258,9 +261,9 @@ export async function saveCalibrationPlan(
   };
 }
 
-export async function deleteCalibrationPlan(year: string): Promise<void> {
+export async function deleteCalibrationPlan(id: number): Promise<void> {
   const res = await apiFetch(
-    `/api/quality/calibration-plan?year=${encodeURIComponent(year)}`,
+    `/api/quality/calibration-plan?id=${encodeURIComponent(String(id))}`,
     { method: "DELETE" }
   );
   await parseJson(res);

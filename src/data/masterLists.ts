@@ -17,6 +17,10 @@ export type MasterListDef = {
   key: string;
   title: string;
   defaultRefNo: string;
+  defaultRevNo?: string;
+  /** ISO date, applied only when the sheet has not been saved yet. */
+  defaultIssueDate?: string;
+  defaultRevDate?: string;
   columns: MasterListColumn[];
   /** Department / group heading stored on rows as `section`. */
   hasSection?: boolean;
@@ -206,6 +210,20 @@ export const MASTER_LIST_DEFS: MasterListDef[] = [
       { key: "yearOfInstallation", label: "Year Of Installation" },
       { key: "location", label: "Location" },
       { key: "remarks", label: "Remarks", wide: true },
+    ],
+    pageSize: 20,
+  },
+  {
+    key: "machines",
+    title: "List of Machines",
+    defaultRefNo: "L/Mnt/01",
+    defaultRevNo: "00",
+    defaultIssueDate: "2026-07-01",
+    defaultRevDate: "2026-07-01",
+    columns: [
+      { key: "machineName", label: "Machine Name", wide: true },
+      { key: "make", label: "Make" },
+      { key: "machineNo", label: "Machine No." },
     ],
     pageSize: 20,
   },
